@@ -131,7 +131,7 @@ export function Bag() {
             )}
             {selected.length > 30 && <p role="alert">单次最多选择 30 种规格，请分次结算。</p>}
             <button
-              className="btn orange full"
+              className="btn shop-primary full"
               disabled={busy || !selected.length || selected.length > 30}
               onClick={() =>
                 checkout(
@@ -251,7 +251,10 @@ export function Checkout({ commerceRevision }: { commerceRevision: number }) {
       >
         <div className="stack">
           <section className="panel">
-            <h2>模拟收件信息</h2>
+            <h2>
+              <Icon name="truck" size={22} />
+              模拟收件信息
+            </h2>
             <p className="muted">
               本店只演示交易流程，不会实际寄送。请保留示例信息或填写虚拟内容。
             </p>
@@ -277,7 +280,10 @@ export function Checkout({ commerceRevision }: { commerceRevision: number }) {
             </label>
           </section>
           <section className="panel">
-            <h2>商品明细</h2>
+            <h2>
+              <Icon name="box" size={22} />
+              商品明细
+            </h2>
             {review?.lines.map((l) => {
               const v = l.product.variants.find((v) => v.id === l.variant_id)!
               return (
@@ -334,7 +340,7 @@ export function Checkout({ commerceRevision }: { commerceRevision: number }) {
               </button>
             </div>
           )}
-          <button className="btn orange full" disabled={!review || sending}>
+          <button className="btn shop-primary full" disabled={!review || sending}>
             {sending ? '正在提交…' : '提交订单'}
           </button>
           <small>

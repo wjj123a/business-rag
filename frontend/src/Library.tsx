@@ -300,7 +300,12 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
           </Tooltip>
         </div>
         {edit && (
-          <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUpload({})}>
+          <Button
+            aria-label="上传文档"
+            type="primary"
+            icon={<CloudUploadOutlined />}
+            onClick={() => setUpload({})}
+          >
             上传文档
           </Button>
         )}

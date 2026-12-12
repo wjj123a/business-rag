@@ -1,3 +1,4 @@
+import { Appearance } from './Appearance'
 import { useEffect, useState } from 'react'
 import { Alert, App, Button, Form, Input } from 'antd'
 import { ArrowLeftOutlined, LockOutlined, UserOutlined } from '@ant-design/icons'
@@ -56,14 +57,17 @@ export default function Access({ enter, reason }: { enter: (user: User) => void;
   )
   return (
     <main className="entry">
+      <div className="entry-settings">
+        <Appearance />
+      </div>
       <div className="login-card">
         <section className="brand-panel">
           <div className="brand">{brand}</div>
           <div className="cover-copy">
-            <h1>店铺里的事，问商知</h1>
-            <p>从商品资料到经营报表，每条引用都能回到原文。</p>
+            <h1>店铺里的事，问商知。</h1>
+            <p>查商品、读报表、跟进每一笔订单。</p>
           </div>
-          <img className="cover-graphic" src={publicAsset('shop-knowledge.jpg')} alt="" />
+          <img className="cover-graphic" src={publicAsset('valley.svg')} alt="" />
         </section>
         <section className={register ? 'login-panel register-panel' : 'login-panel'}>
           <div className="mobile-brand brand">{brand}</div>

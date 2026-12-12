@@ -16,7 +16,17 @@ import {
   Timeline,
   Typography,
 } from 'antd'
-import { CopyOutlined, ExportOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import {
+  AppstoreOutlined,
+  CopyOutlined,
+  ExportOutlined,
+  InboxOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  ShoppingOutlined,
+  TagsOutlined,
+  TruckOutlined,
+} from '@ant-design/icons'
 import { api, formatTime, messageOf } from './api'
 import './merchant.css'
 import { saleNames, type Sale } from './ticketTypes'
@@ -408,6 +418,69 @@ function Line({ image, title, note }: { image: string; title: string; note: stri
   )
 }
 
+// The overview covers the whole shop. State filters below reflect the current search.
+function ShopOverview({
+  orders,
+  sales,
+  goods,
+}: {
+  orders: boolean
+  sales: Order[]
+  goods: Product[]
+}) {
+  const queued = sales.filter((order) => order.status === 'paid')
+  const variants = goods.filter((p) => p.active).flatMap((p) => p.variants)
+  const stats = orders
+    ? [
+        {
+          title: '待发商品',
+          amount: queued.reduce(
+            (total, order) => total + order.items.reduce((n, i) => n + i.quantity, 0),
+            0,
+          ),
+          unit: '件',
+          icon: TruckOutlined,
+        },
+        { title: '待发订单', amount: queued.length, unit: '单', icon: InboxOutlined },
+        {
+          title: '运输中',
+          amount: sales.filter((o) => o.status === 'shipped').length,
+          unit: '单',
+          icon: ShoppingOutlined,
+        },
+      ]
+    : [
+        {
+          title: '可售库存',
+          amount: variants.reduce((total, v) => total + v.stock, 0),
+          unit: '件',
+          icon: InboxOutlined,
+        },
+        { title: '上架规格', amount: variants.length, unit: '个', icon: AppstoreOutlined },
+        {
+          title: '缺货规格',
+          amount: variants.filter((v) => v.stock === 0).length,
+          unit: '个',
+          icon: TagsOutlined,
+        },
+      ]
+  return (
+    <dl className="mc-overview" aria-label={orders ? '全店发货概览' : '全店库存概览'}>
+      {stats.map(({ title, amount, unit, icon: Icon }) => (
+        <div key={title}>
+          <dt>
+            <Icon aria-hidden />
+            {title}
+          </dt>
+          <dd>
+            {amount.toLocaleString('zh-CN')} <span>{unit}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 const perPage = 12
 export default function Merchant({ shopId, orders }: { shopId: string; orders: boolean }) {
   const { message } = App.useApp()
@@ -523,6 +596,9 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
           </Space>
         )}
       </div>
+      {!error && shop && (orders ? sales.length > 0 : goods.length > 0) && (
+        <ShopOverview orders={orders} sales={sales} goods={goods} />
+      )}
       <div className="panel">
         <div className="mc-controls">
           <Input
@@ -598,7 +674,7 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 }
               />
             ) : (
-              <table className="mc-table">
+              <table className="mc-table" aria-label={orders ? '订单列表' : '商品列表'}>
                 <thead>
                   <tr>
                     {(orders

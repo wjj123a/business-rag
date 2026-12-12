@@ -18,6 +18,10 @@ import {
   Tag,
 } from 'antd'
 import {
+  CommentOutlined,
+  FileTextOutlined,
+  PictureOutlined,
+  PlayCircleOutlined,
   ExportOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -600,10 +604,20 @@ export default function GuideAdmin({ shopId }: { shopId: string }) {
                   : '视频'
               const origin = text && r.version_id && versions.get(r.version_id)
               const blocked = missing || offline
+              const EntryIcon = text
+                ? r.version_id
+                  ? FileTextOutlined
+                  : CommentOutlined
+                : r.kind === 'image'
+                  ? PictureOutlined
+                  : PlayCircleOutlined
               return (
                 <article key={r.id} className="ga-row">
-                  <div>
-                    <Space size={[0, 5]} wrap>
+                  <span className="ga-kind">
+                    <EntryIcon aria-hidden />
+                  </span>
+                  <div className="ga-content">
+                    <Space size={[0, 4]} wrap>
                       <Tag color={!r.active ? 'default' : blocked ? 'orange' : 'green'}>
                         {!r.active
                           ? '未公开'

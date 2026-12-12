@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   ConfigProvider,
+  theme,
   Descriptions,
   Drawer,
   Dropdown,
@@ -17,12 +18,16 @@ import {
   Tooltip,
 } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
-import { ProLayout } from '@ant-design/pro-layout'
+import { Appearance, useDark } from './Appearance'
 import {
   BookOutlined,
   ExperimentOutlined,
   CheckCircleOutlined,
   CloudServerOutlined,
+  MenuFoldOutlined,
+  MenuOutlined,
+  MenuUnfoldOutlined,
+  ArrowUpOutlined,
   CommentOutlined,
   DownOutlined,
   CustomerServiceOutlined,
@@ -31,7 +36,6 @@ import {
   ProfileOutlined,
   SearchOutlined,
   TeamOutlined,
-  UserOutlined,
   ReloadOutlined,
   ShopOutlined,
 } from '@ant-design/icons'
@@ -83,8 +87,11 @@ function Health({ state, reload }: { state?: Status; reload: () => void }) {
             reload()
           }}
         >
+          <CloudServerOutlined className="health-icon" />
           <Badge status={!state ? 'default' : state.llm ? 'success' : 'warning'} />
-          <span>{!state ? '服务配置' : state.llm ? '模型已配置' : '检索模式'}</span>
+          <span className="health-caption">
+            {!state ? '服务配置' : state.llm ? '模型已配置' : '检索模式'}
+          </span>
         </Button>
       </Tooltip>
       <Drawer
@@ -245,156 +252,197 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const create = () => {
     location.hash = '/library'
   }
-  return (
-    <ProLayout
-      className="shell"
-      title="商知"
-      logo={<img src={mark} alt="" />}
-      layout="side"
-      navTheme="light"
-      fixedHeader
-      fixSiderbar
-      siderWidth={216}
-      location={{ pathname: page.path }}
-      route={{ path: '/', routes }}
-      menu={{ locale: false }}
-      menuItemRender={(item, dom, menu) => (
-        <a href={'#' + item.path} onClick={menu.isMobile ? item.onClick : undefined}>
-          {dom}
-        </a>
-      )}
-      onMenuHeaderClick={() => {
-        location.hash = '/chat'
-      }}
-      pageTitleRender={() => page.name + ' · 商知'}
-      contentStyle={{ padding: 0, minHeight: 0 }}
-      token={{
-        sider: {
-          colorMenuBackground: '#112a3a',
-          colorTextMenu: '#c3d2da',
-          colorTextMenuSelected: '#ffffff',
-          colorBgMenuItemSelected: '#087d80',
-          colorTextMenuTitle: '#ffffff',
-          colorTextMenuActive: '#ffffff',
-          colorBgMenuItemHover: '#213e4e',
-        },
-        header: {
-          colorBgHeader: '#ffffff',
-          colorTextRightActionsItem: '#365163',
-        },
-      }}
-      menuFooterRender={(props) =>
-        props?.collapsed ? null : (
-          <div className="side-note">
-            <CloudServerOutlined /> 商家工作台
-          </div>
-        )
-      }
-    >
-      <div className="desktop-bar">
-        <div className="scope">
+
+  const [compact, setCompact] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    document.title = page.name + ' · 商知'
+    setMenuOpen(false)
+    if (window.scrollY) window.scrollTo(0, 0)
+  }, [page.name])
+  const toggle = compact ? '展开侧栏' : '收起侧栏'
+  const navigation = (collapsed: boolean) => (
+    <nav className="admin-nav" aria-label="工作台导航">
+      <a
+        className="desk-brand"
+        href="#/chat"
+        aria-label="商知工作台"
+        onClick={() => setMenuOpen(false)}
+      >
+        <img src={mark} alt="" />
+        {!collapsed && <strong>商知</strong>}
+      </a>
+      <div className="nav-groups">
+        {[
+          ['知识库', ['/chat', '/library', '/search']],
+          ['店铺运营', ['/products', '/orders', '/guide', '/tickets']],
+          ['工作空间', ['/eval', '/users']],
+        ].map(([label, paths]) => {
+          const links = routes.filter((r) => paths.includes(r.path))
+          if (!links.length) return null
+          return (
+            <div key={String(label)} className="nav-group">
+              {!collapsed && <div className="nav-label">{label}</div>}
+              {links.map((r) => (
+                <Tooltip key={r.path} placement="right" title={collapsed ? r.name : null}>
+                  <a
+                    href={'#' + r.path}
+                    aria-label={r.name}
+                    aria-current={page.path === r.path ? 'page' : undefined}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {r.icon}
+                    {!collapsed && <span>{r.name}</span>}
+                  </a>
+                </Tooltip>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+      <div className="nav-end">
+        <a href="/" aria-label="前往商城" title="前往商城">
           <ShopOutlined />
-          <Select
-            aria-label={trading ? '当前店铺' : '当前知识库'}
-            variant="borderless"
-            showSearch
-            optionFilterProp="label"
-            value={trading ? kb?.shop_id : kbId || undefined}
-            onChange={changeScope}
-            placeholder={trading ? '选择店铺' : '选择知识库'}
-            options={scopeOptions}
-            notFoundContent={trading ? '暂无可访问的店铺' : '暂无可访问的知识库'}
-          />
-          {kb && (
-            <Tag bordered={false} className="scope-role">
-              {roleNames[kb.role]}
-            </Tag>
+          {!collapsed && (
+            <>
+              前往商城
+              <ArrowUpOutlined rotate={45} />
+            </>
           )}
-        </div>
-        <div className="desk-actions">
-          {[
-            running > 0 ? (
-              <Button key="tasks" type="text" onClick={create}>
-                上传中 {running}
+        </a>
+        <button
+          type="button"
+          aria-label={toggle}
+          title={toggle}
+          onClick={() => setCompact(!compact)}
+        >
+          {compact ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+          {!collapsed && toggle}
+        </button>
+      </div>
+    </nav>
+  )
+  return (
+    <div className={compact ? 'shell compact' : 'shell'}>
+      <aside className="desk-side">{navigation(compact)}</aside>
+      <Drawer
+        width={268}
+        open={menuOpen}
+        rootClassName="mobile-desk-nav"
+        placement="left"
+        onClose={() => setMenuOpen(false)}
+        title="工作台导航"
+        styles={{ body: { padding: 0 }, header: { minHeight: 52, padding: '8px 16px' } }}
+      >
+        {navigation(false)}
+      </Drawer>
+      <div className="workspace-content">
+        <header className="desktop-bar">
+          <Button
+            aria-label="打开导航"
+            aria-expanded={menuOpen}
+            className="desk-menu"
+            type="text"
+            icon={<MenuOutlined />}
+            onClick={() => setMenuOpen(true)}
+          />
+          <div className="scope">
+            <ShopOutlined />
+            <Select
+              aria-label={trading ? '当前店铺' : '当前知识库'}
+              variant="borderless"
+              showSearch
+              optionFilterProp="label"
+              value={trading ? kb?.shop_id : kbId || undefined}
+              onChange={changeScope}
+              placeholder={trading ? '选择店铺' : '选择知识库'}
+              options={scopeOptions}
+              notFoundContent={trading ? '暂无可访问的店铺' : '暂无可访问的知识库'}
+            />
+            {kb && !trading && (
+              <Tag bordered={false} className="scope-role">
+                {roleNames[kb.role]}
+              </Tag>
+            )}
+          </div>
+          <div className="desk-actions">
+            {running > 0 && (
+              <Button
+                className="upload-activity"
+                aria-label={`上传中 ${running}`}
+                type="text"
+                onClick={create}
+              >
+                <span>上传中</span> {running}
               </Button>
-            ) : null,
-            <Health key="health" state={status} reload={health} />,
+            )}
+            <Health state={status} reload={health} />
+            <Appearance />
             <Dropdown key="me" trigger={['click']} menu={accountMenu}>
               <Button type="text" className="account" aria-label={'账户 ' + user.username}>
                 <Avatar size={28}>{user.username[0].toUpperCase()}</Avatar>
                 <span>{user.username}</span>
                 <DownOutlined />
               </Button>
-            </Dropdown>,
-          ]}
-        </div>
-      </div>
-      <div className="mobile-scope">
-        <Select
-          aria-label={trading ? '切换店铺' : '切换知识库'}
-          placeholder={trading ? '选择店铺' : '选择知识库'}
-          value={trading ? kb?.shop_id : kbId || undefined}
-          onChange={changeScope}
-          options={scopeOptions}
-        />
-        <Health state={status} reload={health} />
-        <Dropdown trigger={['click']} menu={accountMenu}>
-          <Button aria-label="账号菜单" icon={<UserOutlined />} />
-        </Dropdown>
-      </div>
-      <Suspense fallback={busy}>
-        {!loaded ? (
-          <div className="loading">
-            {loadError ? (
-              <Alert
-                type="error"
-                showIcon
-                message="暂时无法加载知识库"
-                description={loadError}
-                action={<Button onClick={() => refresh()}>重试</Button>}
-              />
-            ) : (
-              <Spin aria-label="正在加载知识库" />
-            )}
+            </Dropdown>
           </div>
-        ) : page.path === '/users' ? (
-          <Accounts />
-        ) : page.path === '/library' ? (
-          <Library {...{ kb, kbs, user, refresh, uploads, control, done }} />
-        ) : !kb ? (
-          <Empty
-            className="no-kb"
-            description={
-              user.is_admin
-                ? '先创建知识库并发布文档，再来提问。'
-                : '暂无可访问的知识库，请联系管理员授权。'
-            }
-          >
-            {user.is_admin && (
-              <Button type="primary" onClick={create}>
-                管理知识库
-              </Button>
+        </header>
+        <main className="workspace-view">
+          <Suspense fallback={busy}>
+            {!loaded ? (
+              <div className="loading">
+                {loadError ? (
+                  <Alert
+                    type="error"
+                    showIcon
+                    message="暂时无法加载知识库"
+                    description={loadError}
+                    action={<Button onClick={() => refresh()}>重试</Button>}
+                  />
+                ) : (
+                  <Spin aria-label="正在加载知识库" />
+                )}
+              </div>
+            ) : page.path === '/users' ? (
+              <Accounts />
+            ) : page.path === '/library' ? (
+              <Library {...{ kb, kbs, user, refresh, uploads, control, done }} />
+            ) : !kb ? (
+              <Empty
+                className="no-kb"
+                description={
+                  user.is_admin
+                    ? '先创建知识库并发布文档，再来提问。'
+                    : '暂无可访问的知识库，请联系管理员授权。'
+                }
+              >
+                {user.is_admin && (
+                  <Button type="primary" onClick={create}>
+                    管理知识库
+                  </Button>
+                )}
+              </Empty>
+            ) : page.path === '/eval' && user.is_admin ? (
+              <EvalAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
+            ) : page.path === '/tickets' && user.is_admin ? (
+              <TicketAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
+            ) : page.path === '/guide' && user.is_admin ? (
+              <GuideAdmin key={kb.shop_id} shopId={kb.shop_id} />
+            ) : trading && user.is_admin ? (
+              <Merchant
+                key={kb.shop_id + page.path}
+                shopId={kb.shop_id}
+                orders={page.path === '/orders'}
+              />
+            ) : page.path === '/search' ? (
+              <Search key={kb.id} kb={kb} />
+            ) : (
+              <Chat key={kb.id + rev} kb={kb} status={status} />
             )}
-          </Empty>
-        ) : page.path === '/eval' && user.is_admin ? (
-          <EvalAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
-        ) : page.path === '/tickets' && user.is_admin ? (
-          <TicketAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
-        ) : page.path === '/guide' && user.is_admin ? (
-          <GuideAdmin key={kb.shop_id} shopId={kb.shop_id} />
-        ) : trading && user.is_admin ? (
-          <Merchant
-            key={kb.shop_id + page.path}
-            shopId={kb.shop_id}
-            orders={page.path === '/orders'}
-          />
-        ) : page.path === '/search' ? (
-          <Search key={kb.id} kb={kb} />
-        ) : (
-          <Chat key={kb.id + rev} kb={kb} status={status} />
-        )}
-      </Suspense>
-    </ProLayout>
+          </Suspense>
+        </main>
+      </div>
+    </div>
   )
 }
 
@@ -431,36 +479,60 @@ function Root() {
     <Access enter={setUser} reason={reason} />
   )
 }
-createRoot(document.getElementById('root')!).render(
-  <ConfigProvider
-    locale={zhCN}
-    theme={{
-      token: {
-        colorPrimary: '#007c76',
-        colorLink: '#00746e',
-        colorInfo: '#0e7390',
-        colorText: '#172f42',
-        colorTextPlaceholder: '#718490',
-        colorTextSecondary: '#526b7a',
-        colorBgLayout: '#f5f8fa',
-        colorBorder: '#d6e0e6',
-        borderRadius: 9,
-        fontSize: 15,
-        fontFamily:
-          'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif',
-      },
-      components: {
-        Button: {
-          primaryShadow: '0 2px 4px #004f4914',
-          defaultShadow: 'none',
-          fontWeight: 500,
+function WorkspaceTheme() {
+  const night = useDark()
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      theme={{
+        algorithm: night ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        token: {
+          colorPrimary: night ? '#4ac3b6' : '#087979',
+          colorPrimaryHover: night ? '#71d4ca' : '#006968',
+          colorLink: night ? '#7adbd2' : '#006d72',
+          colorLinkHover: night ? '#b0eee9' : '#004f53',
+          colorInfo: night ? '#6bbcdf' : '#19769a',
+          colorText: night ? '#e5eff4' : '#192f40',
+          colorTextPlaceholder: night ? '#94abba' : '#677f8e',
+          colorTextSecondary: night ? '#a0b7c6' : '#566d7c',
+          colorBgLayout: night ? '#101a23' : '#eff5f8',
+          colorBgContainer: night ? '#19242f' : '#ffffff',
+          colorBgElevated: night ? '#202f3c' : '#ffffff',
+          colorBorder: night ? '#344858' : '#d4e1e7',
+          colorBorderSecondary: night ? '#314453' : '#e5edf1',
+          controlHeight: 38,
+          controlHeightLG: 46,
+          controlHeightSM: 30,
+          borderRadius: 12,
+          borderRadiusLG: 16,
+          borderRadiusSM: 8,
+          fontSize: 14,
+          fontFamily: '"Noto Sans SC Variable","Noto Sans SC","Source Han Sans SC",sans-serif',
+          fontFamilyCode: '"Noto Sans SC Variable","Noto Sans SC","Source Han Sans SC",sans-serif',
         },
-        Card: { paddingLG: 22 },
-      },
-    }}
-  >
-    <App>
-      <Root />
-    </App>
-  </ConfigProvider>,
-)
+        components: {
+          Button: {
+            primaryShadow: '0 3px 8px #0c616516',
+            defaultShadow: 'none',
+            fontWeight: 500,
+            primaryColor: night ? '#082d30' : '#fff',
+          },
+          Card: { paddingLG: 24 },
+          Table: {
+            headerBg: night ? '#243542' : '#eff5f7',
+            headerSplitColor: 'transparent',
+            cellPaddingBlock: 16,
+            rowHoverBg: night ? '#203844' : '#f2f9f8',
+          },
+          Tabs: { horizontalItemGutter: 28, titleFontSize: 15 },
+          Modal: { borderRadiusLG: 24 },
+        },
+      }}
+    >
+      <App>
+        <Root />
+      </App>
+    </ConfigProvider>
+  )
+}
+createRoot(document.getElementById('root')!).render(<WorkspaceTheme />)

@@ -1,5 +1,18 @@
 import { useState, useEffect, useCallback } from 'react'
-import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Alert } from 'antd'
+import {
+  Avatar,
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Alert,
+} from 'antd'
 import { UserAddOutlined, TeamOutlined } from '@ant-design/icons'
 import { api, messageOf, roleNames, type KB, type User, type Member, type Role } from './api'
 const roles = Object.entries(roleNames).map(([value, label]) => ({ value, label }))
@@ -44,12 +57,21 @@ export function Accounts() {
           新建账户
         </Button>
       </div>
-      <div className="panel">
+      <div className="panel members-panel">
         <Table
           rowKey="id"
           dataSource={rows}
           columns={[
-            { title: '用户名', dataIndex: 'username' },
+            {
+              title: '用户名',
+              dataIndex: 'username',
+              render: (name: string) => (
+                <span className="member-name">
+                  <Avatar>{name.slice(0, 1).toUpperCase()}</Avatar>
+                  {name}
+                </span>
+              ),
+            },
             {
               title: '账户类型',
               render: (_, r) => (
@@ -171,7 +193,10 @@ export function Members({ kb, user }: { kb: KB; user: User }) {
             render: (_, m) =>
               m.user_id !== user.id ? (
                 user.is_admin ? (
-                  <Popconfirm title="移除此用户的知识库访问权限？" onConfirm={() => update(m.user_id)}>
+                  <Popconfirm
+                    title="移除此用户的知识库访问权限？"
+                    onConfirm={() => update(m.user_id)}
+                  >
                     <Button type="link" danger>
                       移除
                     </Button>

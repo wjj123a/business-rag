@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Appearance } from '../Appearance'
 import { Catalog, Detail, SearchBox } from './Catalog'
 import { Auth, Account } from './Customer'
 import { Bag, Checkout } from './Purchase'
@@ -39,7 +40,7 @@ function returnPath(value: string | null) {
     ? value
     : '#/'
 }
-function Header({ home, category, name }: { home: boolean; category: string; name: string }) {
+function Header({ page, name }: { page: string; name: string }) {
   const { user, cart, api, openGuide } = useStore()
   const [overlay, setOverlay] = useState<'menu' | 'search'>()
   const close = () => setOverlay(undefined)
@@ -48,16 +49,16 @@ function Header({ home, category, name }: { home: boolean; category: string; nam
     return () => window.removeEventListener('hashchange', close)
   }, [])
   const count = cart.reduce((n, l) => n + l.quantity, 0)
-  const nav = [['首页', '#/'], ['全部装备', '#/browse'], ...categories.map((c) => [c, browse(c)])]
+  const nav = [
+    ['首页', '#/', ''],
+    ['全部装备', '#/browse', 'browse'],
+    ['我的订单', '#/orders', 'orders'],
+    ['客服工单', '#/tickets', 'tickets'],
+  ]
   return (
     <>
-      <div className="announcement">
-        <span>
-          新人首单满 ¥199 减 ¥20 <i /> 全场免运费
-        </span>
-      </div>
-      <header className="header">
-        <div className="wrap nav-inner">
+      <header className="header craft-glass">
+        <div className="nav-inner">
           <button
             className="icon mobile-menu"
             aria-label="打开导航"
@@ -67,20 +68,12 @@ function Header({ home, category, name }: { home: boolean; category: string; nam
           </button>
           <Brand />
           <nav className="desktop-nav" aria-label="商城导航">
-            {nav.map(([label, url], i) => (
+            {nav.map(([label, url, route]) => (
               <a
                 href={url}
                 key={url}
                 aria-current={
-                  (
-                    i === 0
-                      ? home
-                      : i === 1
-                        ? !home && category === ''
-                        : !home && category === label
-                  )
-                    ? 'page'
-                    : undefined
+                  page === route || (page === 'p' && route === 'browse') ? 'page' : undefined
                 }
               >
                 {label}
@@ -124,6 +117,7 @@ function Header({ home, category, name }: { home: boolean; category: string; nam
             <a className="merchant" href="/admin">
               商家后台 <Icon name="external" size={15} />
             </a>
+            <Appearance />
           </div>
         </div>
       </header>
@@ -134,7 +128,8 @@ function Header({ home, category, name }: { home: boolean; category: string; nam
             <nav className="mobile-links" onClick={close}>
               <Brand />
               {[
-                ...nav,
+                ...nav.slice(0, 2),
+                ...categories.map((c) => [c, browse(c)]),
                 ['智能客服', '#/guide'],
                 ['我的工单', '#/tickets'],
                 ['我的订单', '#/orders'],
@@ -173,7 +168,9 @@ function Footer() {
         <nav>
           <a href="#/guide">智能客服</a>
           <a href="#/orders">我的订单</a>
-          <a href="/admin">商家后台 ↗</a>
+          <a href="/admin">
+            商家后台 <Icon name="external" size={14} />
+          </a>
         </nav>
       </div>
     </footer>
@@ -396,13 +393,7 @@ export default function Store() {
       }}
     >
       <div className="xh">
-        {page !== 'guide' && (
-          <Header
-            home={home}
-            category={page === 'browse' ? args.get('category') || '' : '-'}
-            name={shop.data?.name || ''}
-          />
-        )}
+        {page !== 'guide' && <Header page={page} name={shop.data?.name || ''} />}
         <main>{content()}</main>
         {page !== 'guide' && <Footer />}
         {shop.data && !checking && !sessionError && !auth && (!gated || !!user) && (
@@ -422,7 +413,7 @@ export default function Store() {
             {toast.message}
             {toast.bag && (
               <a href="#/bag" onClick={() => setToast(undefined)}>
-                查看购物车 →
+                查看购物车 <Icon name="right" size={16} />
               </a>
             )}
             <button className="icon" aria-label="关闭提示" onClick={() => setToast(undefined)}>

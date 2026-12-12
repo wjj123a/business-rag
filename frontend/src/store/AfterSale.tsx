@@ -72,7 +72,10 @@ export function AfterSalePanel({ order, reload }: { order: Order; reload: () => 
   }
   return (
     <section className="panel tk-sale">
-      <h2>退换货服务</h2>
+      <h2>
+        <Icon name="refresh" size={20} />
+        退换货服务
+      </h2>
       {sale ? (
         <>
           <div className="tk-row">

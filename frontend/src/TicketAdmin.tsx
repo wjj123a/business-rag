@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Empty, Input, Pagination, Select, Spin, Tabs, Tag } from 'antd'
-import { ArrowLeftOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  FileSearchOutlined,
+  InboxOutlined,
+  MessageOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from '@ant-design/icons'
 import { api, formatTime, messageOf } from './api'
 import TicketDetail from './TicketDetail'
 import { CandidateDetail, CandidateEditor } from './TicketReview'
@@ -28,6 +36,7 @@ type Board = {
 }
 type Tab = 'tickets' | 'candidates' | 'stats'
 type Editing = { ticket: Ticket; source?: Candidate }
+const shortcutIcons = [InboxOutlined, MessageOutlined, FileSearchOutlined, CheckCircleOutlined]
 const pageSize = 10
 const options = (all: string, labels: Record<string, string>) => [
   { value: '', label: all },
@@ -225,17 +234,21 @@ export default function TicketAdmin({ shopId, query = '' }: { shopId: string; qu
       {header}
       {warning}
       <div className="tk-metrics tk-shortcuts">
-        {summaries.map(([label, num, next, filter]) => (
-          <button
-            key={label}
-            disabled={saving}
-            aria-pressed={tab === next && status === filter}
-            onClick={() => open(next, '', filter)}
-          >
-            <small>{label}</small>
-            <strong>{num}</strong>
-          </button>
-        ))}
+        {summaries.map(([label, num, next, filter], index) => {
+          const Icon = shortcutIcons[index]
+          return (
+            <button
+              key={label}
+              disabled={saving}
+              aria-pressed={tab === next && status === filter}
+              onClick={() => open(next, '', filter)}
+            >
+              <Icon aria-hidden />
+              <small>{label}</small>
+              <strong>{num}</strong>
+            </button>
+          )
+        })}
       </div>
       <Tabs
         activeKey={tab}
@@ -260,7 +273,11 @@ export default function TicketAdmin({ shopId, query = '' }: { shopId: string; qu
               action={<Button onClick={() => open('tickets')}>查看全部工单</Button>}
             />
           )}
-          <div className={'tk-board' + (selected ? ' tk-selected' : '')}>
+          <div
+            className={
+              'tk-board' + (selected ? ' tk-selected' : !visible.length ? ' tk-no-matches' : '')
+            }
+          >
             <section className="panel tk-queue" aria-label={reviewing ? '候选列表' : '工单列表'}>
               <Input
                 allowClear
@@ -375,6 +392,7 @@ export default function TicketAdmin({ shopId, query = '' }: { shopId: string; qu
               </Button>
               {!item ? (
                 <Empty
+                  className="tk-empty-detail"
                   description={
                     loading
                       ? '正在更新…'

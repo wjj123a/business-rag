@@ -14,7 +14,15 @@
 
 `src/entry.tsx` 按路径分别加载商城与商家端，两个应用各自使用哈希导航。商城使用 React、TypeScript 和独立响应式 CSS，不加载后台布局。`public/store-media/` 为本项目生成的虚构户外商品和场景 WebP 图片，编号与后端目录一致。顾客登录保存在按店区分的 sessionStorage 中。
 
-前端使用 React、TypeScript 和 Vite。工作台复用 [Ant Design ProLayout](https://procomponents.ant.design/components/layout/) 的响应式布局与导航，表单、表格、抽屉等来自 [Ant Design](https://ant.design/)。两者采用 MIT 许可。仓库保留了 [Pro Components 许可](public/PRO-COMPONENTS-LICENSE.txt)，生产构建另生成 `dist/third-party-licenses.txt`。品牌图形、配色与业务页面在本项目中实现。
+前端使用 React、TypeScript 和 Vite。商家导航采用自适应侧栏与移动端抽屉，表单、表格和弹窗来自 [Ant Design](https://ant.design/)。生产构建会生成 `dist/third-party-licenses.txt`。
+
+## 外观与交互
+
+页面参考 [App Craft Clear](https://github.com/GitUser-Ov/app-craft-clear) 的材质分层和间距规范。源码中的 [appearance.css](src/appearance.css) 提供两端共用的颜色、间距、磨砂表面和控件样式。[Appearance.tsx](src/Appearance.tsx) 管理主题、通透度和系统偏好。Noto Sans SC 可变字体由 npm 依赖随站点构建，按文字范围加载。
+
+- 右上角的滑杆图标打开外观设置。主题可跟随系统或手动切换，偏好保存在当前浏览器，同源商城和工作台可同步。
+- 降低透明度后，导航、菜单和浮层使用实底。系统已要求降低透明度时，应用遵从系统设置。系统要求减少动效时禁用过渡。
+- 桌面端可收起左侧导航。小屏使用左上角菜单，知识库表格按行重排，原有操作与权限不变。
 
 ## 本地开发
 

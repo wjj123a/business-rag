@@ -165,9 +165,8 @@ export default function TicketDetail({
       </div>
       <h2>{t.question}</h2>
       <small>
-        {formatTime(t.created_at)} 创建　
-        {t.assignee ? '处理人 ' + t.assignee : '待分配'}
-        {t.confirmed ? '　顾客已确认解决' : ''}
+        {formatTime(t.created_at)} 创建 · {t.assignee ? '处理人 ' + t.assignee : '待分配'}
+        {t.confirmed ? ' · 顾客已确认解决' : ''}
       </small>
       {t.answer && (
         <details className="tk-original">

@@ -42,19 +42,35 @@ export function SearchBox({ initial = '', close }: { initial?: string; close?: (
 }
 function Hero() {
   return (
-    <section className="hero" aria-label="星禾户外装备系列">
-      <img src="/store-media/hero.webp" alt="" />
-      <div className="wrap hero-content">
-        <span className="overline">XINGHE OUTDOORS</span>
+    <section className="wrap hero" aria-label="星禾户外装备系列">
+      <img src="/store-media/hero.webp" alt="日照雪山，背着登山包的徒步者眺望山谷" />
+      <div className="hero-content">
+        <span className="overline">
+          <Icon name="compass" size={18} /> XINGHE OUTDOORS
+        </span>
         <h1>向山野，出发</h1>
         <p>从城市通勤到山间远行，挑选适合你的户外装备。</p>
-        <a className="btn orange" href="#/browse">
+        <a className="btn hero-cta craft-control" href="#/browse">
           探索装备 <Icon name="right" size={20} />
         </a>
       </div>
+      <div className="hero-offer">
+        <Icon name="tag" size={16} />
+        新人首单满 ¥199 减 ¥20 <i /> 全场免运费
+      </div>
+      <a className="hero-pack" href={browse('户外背包')} aria-label="探索户外背包">
+        <span className="craft-control">
+          户外背包 <Icon name="external" size={15} />
+          <b className="pack-mark">
+            <Icon name="pack" size={18} />
+          </b>
+        </span>
+        <i aria-hidden="true" />
+      </a>
     </section>
   )
 }
+const categoryIcons = ['grid', 'pack', 'jacket', 'tent', 'boot', 'cap'] as const
 function Card({
   product: p,
   choose,
@@ -80,8 +96,13 @@ function Card({
         <strong>{money(minPrice(p))}</strong>
         {new Set(p.variants.map((v) => v.price)).size > 1 && <small> 起</small>}
       </a>
-      <button className="quick" aria-label={'快速选购' + p.name} title="选择规格" onClick={choose}>
-        <Icon name="plus" size={20} />
+      <button
+        className="quick craft-control"
+        aria-label={'快速选购' + p.name}
+        title="选择规格"
+        onClick={choose}
+      >
+        <Icon name="addBag" size={20} />
       </button>
     </article>
   )
@@ -126,8 +147,9 @@ export function Catalog({ home, args }: { home: boolean; args: URLSearchParams }
         <div className="shelf-head">
           {home && <h2>精选装备</h2>}
           <div className="filters" role="group" aria-label="商品分类">
-            {['', ...categories].map((c) => (
+            {['', ...categories].map((c, index) => (
               <button key={c} aria-pressed={category === c} onClick={() => update(c, query, sort)}>
+                <Icon name={categoryIcons[index]} size={18} />
                 {c || '全部'}
               </button>
             ))}
@@ -249,7 +271,7 @@ function Selection({
         <div className="field-title">数量</div>
         <div className="quantity">
           <Stepper value={quantity} max={v.stock} change={setQuantity} />
-          <small>库存 {v.stock} 件</small>
+          <small className={stocked ? 'stock' : ''}>库存 {v.stock} 件</small>
         </div>
         {!user && <p className="muted">登录顾客账号后即可加购和下单。</p>}
         {error && <p role="alert">{error}</p>}
@@ -258,7 +280,11 @@ function Selection({
             <Icon name="bag" size={18} />
             加入购物车
           </button>
-          <button className="btn orange" disabled={!stocked || busy} onClick={() => buy(true)}>
+          <button
+            className="btn shop-primary"
+            disabled={!stocked || busy}
+            onClick={() => buy(true)}
+          >
             {stocked ? '立即购买' : '暂时售罄'}
           </button>
         </div>

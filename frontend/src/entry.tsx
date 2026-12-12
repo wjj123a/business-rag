@@ -1,3 +1,4 @@
+import './Appearance'
 import { createRoot } from 'react-dom/client'
 import { legacyAdmin } from './site'
 

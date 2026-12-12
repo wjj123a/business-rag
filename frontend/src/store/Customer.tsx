@@ -11,7 +11,14 @@ export function Auth({ register, next }: { register: boolean; next: string }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   return (
-    <section className="auth-page">
+    <section className="wrap auth-page">
+      <div className="member-landscape">
+        <span className="overline">
+          <Icon name="compass" size={18} /> XINGHE OUTDOORS
+        </span>
+        <strong>下一程，去山野</strong>
+        <p>把喜欢的装备加入购物车，随时查看订单和售后进度。</p>
+      </div>
       <div className="auth-card">
         <span className="overline">XINGHE MEMBERS</span>
         <h1>{register ? '注册顾客账号' : '顾客登录'}</h1>
@@ -112,11 +119,16 @@ export function Auth({ register, next }: { register: boolean; next: string }) {
 export function Account() {
   const { user, signOut } = useStore()
   return (
-    <section className="wrap narrow page">
+    <section className="wrap page account-page">
       <Heading en="MY ACCOUNT" title="我的账户" />
       <div className="panel account">
-        <h2>{user?.username}</h2>
-        <p className="muted">当前店铺的顾客账号</p>
+        <div className="account-owner">
+          <Icon name="user" size={32} />
+          <div>
+            <h2>{user?.username}</h2>
+            <p className="muted">当前店铺的顾客账号</p>
+          </div>
+        </div>
         <a href="#/orders">
           <Icon name="box" />
           我的订单

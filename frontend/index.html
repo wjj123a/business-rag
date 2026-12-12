@@ -4,27 +4,53 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
+    <style>
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) {
+          color-scheme: dark;
+        }
+      }
+      .app-start {
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        font:
+          15px 'Noto Sans SC',
+          sans-serif;
+      }
+      .app-start path {
+        transform-origin: center;
+        animation: join 1.2s ease-in-out infinite alternate;
+      }
+      .app-start path + path {
+        animation-direction: alternate-reverse;
+      }
+      @keyframes join {
+        from {
+          transform: translateX(-4px);
+        }
+        to {
+          transform: translateX(4px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .app-start path {
+          animation: none;
+        }
+      }
+    </style>
     <link rel="icon" href="/outdoors.svg" />
     <title>星禾户外 · 商城</title>
   </head>
   <body style="margin: 0">
     <div id="root">
-      <div
-        role="status"
-        style="
-          display: grid;
-          place-content: center;
-          justify-items: center;
-          gap: 16px;
-          min-height: 100vh;
-          background: white;
-          color: #263632;
-          font:
-            16px system-ui,
-            sans-serif;
-        "
-      >
-        正在加载…
+      <div class="app-start" role="status">
+        <svg width="52" height="44" viewBox="0 0 52 44" aria-hidden="true">
+          <path d="M4 23 19 7l15 16-15 15Z" fill="#148381" />
+          <path d="M18 23 33 7l15 16-15 15Z" fill="#61baca" opacity=".72" /></svg
+        >正在加载…
       </div>
     </div>
     <script type="module" src="/src/entry.tsx"></script>

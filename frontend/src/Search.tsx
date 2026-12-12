@@ -31,7 +31,7 @@ export default function Search({ kb }: { kb: KB }) {
   }
   const rows = result?.rows
   return (
-    <div className="page">
+    <div className="page retrieval-page">
       <div className="page-head">
         <div>
           <h1>检索测试</h1>
@@ -40,6 +40,7 @@ export default function Search({ kb }: { kb: KB }) {
       </div>
       <div className="panel search-box">
         <Input.TextArea
+          variant="borderless"
           maxLength={2000}
           aria-label="检索问题"
           value={q}
@@ -66,6 +67,16 @@ export default function Search({ kb }: { kb: KB }) {
           </Button>
         </div>
       </div>
+      {!rows && !error && !busy && kb.name.includes('示例') && (
+        <div className="search-examples">
+          <span>试试检索</span>
+          {['七天无理由退货', '轻行双肩包容量', '电子发票开具流程'].map((text) => (
+            <button type="button" key={text} onClick={() => setQ(text)}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <Alert message={error} type="error" showIcon />}
       {busy && (
         <div className="loading">

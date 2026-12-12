@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { guideClient, type Ask, type Conversation, type Turn, type Decision } from './guideApi'
 import { AgentTrace } from '../AgentTrace'
+import { Appearance } from '../Appearance'
 import { ActionCard, Preferences } from './GuideControls'
 import { GuideFeedback } from './GuideFeedback'
 import { Reply } from './GuideReply'
@@ -62,6 +63,47 @@ function Drawer({ close, children }: { close: () => void; children: ReactNode })
     </dialog>
   )
 }
+function Trail() {
+  return (
+    <svg className="gd-trail" viewBox="0 0 400 200" aria-hidden="true">
+      <circle cx="285" cy="65" r="36" className="gd-sun" />
+      <path
+        d="M0 178 62 138 103 148 198 60 222 79 283 28 319 65 346 54 400 95V200H0Z"
+        fill="currentColor"
+        opacity=".2"
+      />
+      <path
+        d="M94 166 198 60 174 107 192 101 169 135 215 115 283 28 254 93 280 76 257 133 338 80 400 111V200H94Z"
+        fill="currentColor"
+        opacity=".32"
+      />
+      <path
+        d="M0 200 78 178 158 124 186 135 224 104 254 119 273 114 321 82 375 76 400 60V200Z"
+        fill="currentColor"
+        opacity=".48"
+      />
+      <path
+        d="M44 200 138 178 167 179 236 143 271 149 304 132 339 132 400 96V200Z"
+        fill="currentColor"
+        opacity=".65"
+      />
+      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+        <path d="M122 154 198 60 222 79 283 28 319 65 346 54 400 95" />
+        <path d="m173 91 13 2 12-8 5 13 12-12M246 60l16 6 17-12 11 14 9-8 21 6" />
+      </g>
+      <path
+        d="M115 205C143 173 271 183 242 159S179 144 213 122L280 89Q311 76 330 99"
+        fill="none"
+        stroke="var(--surface)"
+        strokeWidth="2"
+        strokeDasharray="4 5"
+        strokeLinecap="round"
+      />
+      <circle cx="330" cy="99" r="6" fill="var(--surface)" stroke="currentColor" strokeWidth="3" />
+    </svg>
+  )
+}
+
 function Mark() {
   return (
     <span className="gd-mark">
@@ -93,6 +135,23 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
   const [uncertain, setUncertain] = useState<{ id: string; message: string }>()
   const decisionLock = useRef(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const showHistory = useRef<HTMLButtonElement>(null)
+  const hideHistory = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!historyOpen) return
+    hideHistory.current?.focus({ preventScroll: true })
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setHistoryOpen(false)
+      }
+    }
+    document.addEventListener('keydown', cancel)
+    return () => {
+      document.removeEventListener('keydown', cancel)
+      showHistory.current?.focus({ preventScroll: true })
+    }
+  }, [historyOpen])
   const [revision, reload] = useState(0)
   const [withoutProduct, setWithoutProduct] = useState(false)
   const [listRevision, refreshList] = useState(0)
@@ -189,6 +248,10 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
   useLayoutEffect(() => {
     const el = scroll.current
     if (el && follow.current) {
+      if (!pending && !turns.length && !error) {
+        el.scrollTop = 0
+        return
+      }
       const last = lastReply.current
       el.scrollTop =
         !pending && !error && last
@@ -305,17 +368,22 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
   }
   if (!visible)
     return (
-      <button className="gd-launch" aria-label="打开智能客服" onClick={openGuide}>
-        <Icon name="support" size={23} />
+      <button className="gd-launch craft-glass" aria-label="打开智能客服" onClick={openGuide}>
+        <Mark />
         <span>智能客服</span>
       </button>
     )
   const history = (
-    <aside className={'gd-history' + (historyOpen ? ' gd-shown' : '')} aria-label="历史对话">
+    <aside
+      className={'gd-history' + (historyOpen ? ' gd-shown' : '')}
+      aria-label="历史对话"
+      id="gd-history"
+    >
       {full && <Brand />}
       <div className="gd-history-title">
         <b>历史对话</b>
         <button
+          ref={hideHistory}
           className="icon gd-history-close"
           aria-label="收起历史"
           onClick={() => setHistoryOpen(false)}
@@ -324,7 +392,7 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
         </button>
       </div>
       <button
-        className="btn outline"
+        className="gd-new craft-control"
         disabled={!!pending || !!deciding}
         onClick={() => select(null)}
       >
@@ -340,7 +408,10 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
             </button>
           </p>
         ) : !sessions.length ? (
-          <small>开始咨询后，对话会显示在这里。</small>
+          <div className="gd-history-empty">
+            <Icon name="history" size={24} />
+            <small>开始咨询后，对话会显示在这里。</small>
+          </div>
         ) : (
           sessions.map((s) => (
             <button
@@ -349,6 +420,7 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
               aria-current={selected === s.id ? 'true' : undefined}
               onClick={() => select(s.id)}
             >
+              <Icon name="book" size={16} />
               <span>{s.title}</span>
               <small>{date(s.updated_at)}</small>
             </button>
@@ -381,9 +453,12 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
             <span>我的工单</span>
           </a>
           <button
+            ref={showHistory}
             className="icon gd-history-toggle"
             aria-label="历史对话"
             title="历史对话"
+            aria-controls="gd-history"
+            aria-expanded={historyOpen}
             onClick={() => setHistoryOpen(true)}
           >
             <Icon name="history" size={20} />
@@ -397,6 +472,7 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
           >
             <Icon name="plus" size={20} />
           </button>
+          {full && <Appearance />}
           {!full && (
             <>
               <a
@@ -432,7 +508,10 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
               {!turns.length && !pending && !failed && handoff && (
                 <section className="gd-welcome">
                   <div className="gd-scene">
-                    <span>XINGHE / SERVICE</span>
+                    <Trail />
+                    <span>
+                      <Icon name="support" size={16} /> 人工服务
+                    </span>
                     <h1>给店铺留言</h1>
                     <p>
                       请在下方描述遇到的问题。商家稍后会在这里回复，你可以通过历史对话回来查看。
@@ -446,14 +525,25 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
               {!turns.length && !pending && !failed && !handoff && (
                 <section className="gd-welcome">
                   <div className="gd-scene">
-                    <span> XINGHE / FIELD GUIDE </span>
+                    <Trail />
+                    <span>
+                      <Icon name="support" size={16} /> 星禾装备向导
+                    </span>
                     <h1>{current ? '想了解这款装备？' : '这次，准备去哪儿？'}</h1>
-                    <p>挑装备、比价格、查物流。需要改动购物车或订单时，我会先请你确认。</p>
+                    <p>挑装备、比价格、查物流。改动购物车或订单前，先请你确认。</p>
                   </div>
                   <h2>试着问我</h2>
-                  {(current ? contextual : prompts).map((q) => (
+                  {(current ? contextual : prompts).map((q, i) => (
                     <button key={q} disabled={waitingProduct} onClick={() => send(q)}>
-                      {q}
+                      <Icon
+                        name={
+                          (current
+                            ? (['search', 'tag', 'book'] as const)
+                            : (['bag', 'book', 'tag', 'box'] as const))[i]
+                        }
+                        size={18}
+                      />
+                      <span>{q}</span>
                       <Icon name="next" size={16} />
                     </button>
                   ))}

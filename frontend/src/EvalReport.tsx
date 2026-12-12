@@ -311,7 +311,12 @@ export function Experiments({
       <div>
         {!id ? (
           <section className="panel ev-first">
-            <ExperimentOutlined />
+            <div className="ev-first-overview">
+              <ExperimentOutlined aria-hidden />
+              <span>已启用题目</span>
+              <strong>{data.cases.filter((item) => item.enabled).length}</strong>
+              <span>共 {data.cases.length} 题</span>
+            </div>
             <h2>建立第一份基准报告</h2>
             <p>先用默认参数运行一次，查看召回、拒答和工具执行结果。</p>
             <ol>

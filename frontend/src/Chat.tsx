@@ -285,9 +285,9 @@ export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
             <div className="welcome">
               <div>
                 <h1>今天想查什么？</h1>
-                <p>我会从当前知识库查找资料，帮你核对答案和出处。</p>
+                <p>在「{kb.name}」中查找资料，回答附带原文出处。</p>
               </div>
-              <img src={publicAsset('shop-knowledge.jpg')} alt="" />
+              <img src={publicAsset('valley.svg')} alt="" />
             </div>
           ) : (
             <div className="thread">

@@ -36,7 +36,7 @@ function Stamp({ order: o }: { order: Order }) {
         <small>订单号 {o.id}</small>
         {o.after_sale && <small>售后 · {returnStates[o.after_sale.status]}</small>}
       </div>
-      <strong>{states[o.status]}</strong>
+      <strong data-state={o.status}>{states[o.status]}</strong>
     </div>
   )
 }
@@ -179,7 +179,10 @@ export function OrderDetail({ id }: { id: string }) {
             </section>
             <AfterSalePanel order={o} reload={reload} />
             <section className="panel">
-              <h2>订单动态与模拟物流</h2>
+              <h2>
+                <Icon name="truck" size={22} />
+                订单动态与模拟物流
+              </h2>
               <p className="muted">
                 模拟配送至 {o.address} · {o.recipient}
               </p>
@@ -206,7 +209,7 @@ export function OrderDetail({ id }: { id: string }) {
               next[o.status].map((a, i) => (
                 <button
                   key={a}
-                  className={'btn full ' + (!i && a !== 'refund' ? 'orange' : 'outline')}
+                  className={'btn full ' + (!i && a !== 'refund' ? 'shop-primary' : 'outline')}
                   disabled={busy}
                   onClick={() => setConfirm({ action: a, caseId: o.after_sale?.id })}
                 >

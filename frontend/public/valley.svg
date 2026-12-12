@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 550" fill="none">
+  <defs>
+    <linearGradient id="far" x2=".1" y2="1"><stop stop-color="#86b9c8"/><stop offset="1" stop-color="#d1e9e5"/></linearGradient>
+    <linearGradient id="side" x2="0" y2="1"><stop stop-color="#5897a5"/><stop offset="1" stop-color="#9ecbc4"/></linearGradient>
+    <linearGradient id="near" x2="0" y2="1"><stop stop-color="#337c83"/><stop offset="1" stop-color="#236371"/></linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff8d7"/><stop offset=".52" stop-color="#ffeab9"/><stop offset="1" stop-color="#f8ce89"/></radialGradient>
+    <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".13"/></linearGradient>
+    <path id="fir" d="m0 0 -4 14 2-2-5 12 4-2-7 14 5-2-7 14 5-2-8 15 14-3 1 8 1-8 14 3-8-15 5 2-7-14 5 2-7-14 4 2-5-12 2 2Z" fill="currentColor"/>
+    <g id="pines">
+      <use href="#fir" transform="translate(0 39) scale(0.42)"/>
+      <use href="#fir" transform="translate(10 22) scale(0.7)"/>
+      <use href="#fir" transform="translate(25 10) scale(0.88)"/>
+      <use href="#fir" transform="translate(39 32) scale(0.54)"/>
+      <use href="#fir" transform="translate(48 45) scale(0.32)"/>
+      <use href="#fir" transform="translate(56 26) scale(0.63)"/>
+      <use href="#fir" transform="translate(71 9) scale(0.9)"/>
+      <use href="#fir" transform="translate(82 29) scale(0.58)"/>
+      <use href="#fir" transform="translate(90 18) scale(0.76)"/>
+      <use href="#fir" transform="translate(107 3) scale(1)"/>
+      <use href="#fir" transform="translate(119 19) scale(0.75)"/>
+      <use href="#fir" transform="translate(132 14) scale(0.82)"/>
+      <use href="#fir" transform="translate(140 39) scale(0.42)"/>
+      <use href="#fir" transform="translate(151 36) scale(0.47)"/>
+      <use href="#fir" transform="translate(163 20) scale(0.72)"/>
+      <use href="#fir" transform="translate(180 5) scale(0.96)"/>
+      <use href="#fir" transform="translate(188 33) scale(0.52)"/>
+      <use href="#fir" transform="translate(200 22) scale(0.7)"/>
+      <use href="#fir" transform="translate(211 37) scale(0.45)"/>
+      <use href="#fir" transform="translate(223 17) scale(0.77)"/>
+      <use href="#fir" transform="translate(240 43) scale(0.36)"/>
+      <path fill="currentColor" d="M-5 61 244 60V250H-5z"/>
+    </g>
+    <g id="forest"><use href="#pines"/><use href="#pines" x="238"/><use href="#pines" x="476"/><use href="#pines" x="714"/><use href="#pines" x="952"/></g>
+  </defs>
+  <circle cx="638" cy="163" r="118" stroke="#fff" opacity=".46"/>
+  <circle cx="638" cy="163" r="94" stroke="#fff" opacity=".58"/>
+  <circle cx="638" cy="163" r="70" fill="url(#sun)"/>
+  <g stroke="#497a88" stroke-width="3" stroke-linecap="round"><path d="M425 150q12-2 18 6 5-13 18-14m-3-19q9-1 13 5 3-9 13-10m-83 20q6 0 9 4 3-7 10-7"/></g>
+  <path d="M0 325 121 242 162 267 209 231 249 247 344 175 391 221 426 205 488 259 596 194 650 219 767 147 816 201 862 182 960 232V550H0Z" fill="#bcd8db"/>
+  <path d="m0 232 36 37 73-49 42 26 87-66 77 76 96 44 110-80 28 10 65-70 22 13 65-79 33 47 19 13 45 60 64 23 34-8 64 44v277H0Z" fill="url(#far)"/>
+  <path d="m457 266 64-46 28 10 65-70 22 13 65-79-20 62-32 40-19-8-31 47-8-16-42 23-22-12Z" fill="#f4fcf8"/>
+  <path d="m701 94 33 47 19 13 45 60 64 23-56 5-54-26-30-12-19-43-37 46 15-51Z" fill="#d9ebea"/>
+  <path d="m701 94 33 47 19 13 45 60-42-34-21-2-26-43-10 14Z" fill="url(#ice)"/>
+  <path d="m151 246 87-66 77 76-51-37-6 13-20-32-42 39 3-13Z" fill="url(#ice)"/>
+  <path d="M0 292 110 257 217 304 327 260 378 277 424 258 497 297 556 286 598 292 685 243 749 270 837 238 960 271v279H0Z" fill="url(#side)"/>
+  <path d="M0 257Q143 312 243 313T447 380Q521 374 618 334T813 296L960 260V550H0Z" fill="#71acac"/>
+  <path d="M0 420Q241 384 408 379T631 345L960 329V550H0Z" fill="#c2e5de"/>
+  <path d="m0 392 672-42-153 22 209-4-235 22 78 8-180 19 292-11-40 23 238 6-4 76-827-32z" fill="#e3f2e9" opacity=".86"/>
+  <path d="M0 292Q71 296 166 334T368 391L606 414 0 456Z" fill="#418d91"/>
+  <use href="#forest" transform="matrix(.53 .105 0 .52 -50 277)" color="#418d91"/>
+  <path d="M0 456Q266 444 384 418T688 356L960 285V550H0Z" fill="url(#near)"/>
+  <use href="#forest" transform="matrix(.7 -.178 0 .78 378 376)" color="#347c83"/>
+  <use href="#forest" transform="matrix(1.16 -.15 0 1.35 21 420)" color="#24616b"/>
+  <use href="#forest" transform="matrix(.94 .13 0 1.45 -61 325)" color="#1a5260"/>
+  <use href="#forest" transform="matrix(1.28 -.24 0 1.83 566 377)" color="#154b55"/>
+</svg>

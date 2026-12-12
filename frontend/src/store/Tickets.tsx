@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { guideClient, type GuideService, type Ticket, type TicketUpdate } from './guideApi'
 import { date, errorText, returnStates } from './shop'
 import { useStore } from './session'
-import { Empty, Heading, Icon, State } from './ui'
+import { Heading, Icon, State } from './ui'
 import './tickets.css'
 
 const kinds = {
@@ -25,6 +25,7 @@ export const ticketLink = (id: string) => '#/tickets/' + encodeURIComponent(id)
 function Status({ ticket }: { ticket: Ticket }) {
   return (
     <span className="tk-status" data-status={ticket.status}>
+      {ticket.status === 'resolved' && <Icon name="check" size={14} />}
       {ticket.confirmed ? '已确认解决' : statuses[ticket.status]}
     </span>
   )
@@ -97,7 +98,10 @@ export function Thread({ ticket, service, change, inline, disabled }: ThreadProp
         </button>
       ) : (
         <div className="tk-row">
-          <b>{title}</b>
+          <span className="tk-kind">
+            <Icon name={afterSale ? 'box' : 'support'} size={20} />
+            <b>{title}</b>
+          </span>
           <Status ticket={ticket} />
         </div>
       )}
@@ -252,7 +256,7 @@ export function Tickets({ id }: { id?: string }) {
         <Thread ticket={rows[0]} service={service} change={(t) => setRows([t])} />
       ) : (
         <>
-          <div className="filters order-filter">
+          <div className="tk-filters" role="group" aria-label="工单状态">
             <button aria-pressed={!openOnly} onClick={() => setOpenOnly(false)}>
               全部工单 · {rows.length}
             </button>
@@ -261,17 +265,23 @@ export function Tickets({ id }: { id?: string }) {
             </button>
           </div>
           {!shown?.length ? (
-            <Empty title={openOnly ? '暂无处理中的工单' : '还没有工单'}>
+            <div className="empty">
+              <Icon name="support" size={40} />
+              <h2>{openOnly ? '暂无处理中的工单' : '还没有工单'}</h2>
               <a className="btn dark" href="#/guide">
                 咨询智能客服
               </a>
-            </Empty>
+            </div>
           ) : (
             <div className="tk-list">
               {shown.map((t) => (
-                <a key={t.id} className="panel tk-card" href={ticketLink(t.id)}>
+                <a key={t.id} className="tk-card" href={ticketLink(t.id)}>
                   <div className="tk-row">
-                    <small>
+                    <small className="tk-kind">
+                      <Icon
+                        name={t.kind === 'return' || t.kind === 'exchange' ? 'box' : 'support'}
+                        size={18}
+                      />
                       {kinds[t.kind]} · {t.id.slice(-8)}
                     </small>
                     <Status ticket={t} />
@@ -279,8 +289,8 @@ export function Tickets({ id }: { id?: string }) {
                   <b>{t.question}</b>
                   <span>{t.messages.at(-1)?.text || '点击查看工单'}</span>
                   <div className="tk-row">
-                    <small>{date(t.updated_at)}</small>
-                    <Icon name="next" size={17} />
+                    <small>更新于 {date(t.updated_at)}</small>
+                    <Icon name="right" size={18} />
                   </div>
                 </a>
               ))}

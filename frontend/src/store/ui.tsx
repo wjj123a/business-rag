@@ -1,6 +1,29 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { money, type Amounts } from './shop'
 const icons = {
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m16.5 7.5-3 6-6 3 3-6z" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="2" />
+      <rect x="14" y="3" width="7" height="7" rx="2" />
+      <rect x="3" y="14" width="7" height="7" rx="2" />
+      <rect x="14" y="14" width="7" height="7" rx="2" />
+    </>
+  ),
+  pack: (
+    <path d="M9 5V4a3 2 0 0 1 6 0v1M4 11q0-6 6-6h4q6 0 6 6v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 21v-7h8v7M10 10h4" />
+  ),
+  jacket: <path d="m8 4 2-1h4l2 1 4 2 2 11-4 1-2-8v11H8V10l-2 8-4-1L4 6zM8 4l4 4 4-4M12 8v13" />,
+  tent: <path d="m10 3 11 17H3L14 3M8 20l4-6 4 6M2 20h20" />,
+  boot: <path d="M4 4h7l2 7 7 3q2 1 1 5H3V9zM3 16h18M9 8h3M10 11h3" />,
+  cap: <path d="M3 14c0-7 3-10 8-10s8 4 8 10H3zm0 0c0 2 4 2 7 2l8 3c4 1 5-1 1-5M10 4q5 2 5 10" />,
+  addBag: <path d="M4.5 7.5h15l1 13h-17zM8.5 8V6a3.5 3.5 0 0 1 7 0v2M12 11.5v6M9 14.5h6" />,
+
   support: (
     <>
       <path d="M4 13v-2a8 8 0 0 1 16 0v5a5 5 0 0 1-5 5h-3" />
@@ -91,7 +114,7 @@ export function Brand() {
           d="M1 35 20 5l5 8-4 6-1-2-11 18zm12 0L33 3l20 32h-9L33 16l-4 7 7 12h-9l-2-5-3 5z"
           fill="currentColor"
         />
-        <path fill="#f16b30" d="M39 6l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" />
+        <path fill="var(--shop-sun)" d="M39 6l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" />
       </svg>
       <span>
         星禾户外<small>XINGHE OUTDOORS</small>
@@ -210,7 +233,20 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current!
+    const trigger = document.activeElement?.getBoundingClientRect()
     el.showModal()
+    if (trigger && trigger.width && trigger.height) {
+      const box = el.getBoundingClientRect()
+      // Keep the opening motion anchored to the nearest edge of the sheet.
+      el.style.setProperty(
+        '--open-x',
+        Math.min(box.width, Math.max(0, trigger.x + trigger.width / 2 - box.x)) + 'px',
+      )
+      el.style.setProperty(
+        '--open-y',
+        Math.min(box.height, Math.max(0, trigger.y + trigger.height / 2 - box.y)) + 'px',
+      )
+    }
     const saved = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
@@ -221,6 +257,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className="shop-dialog"
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
