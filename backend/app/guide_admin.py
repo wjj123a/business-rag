@@ -8,6 +8,7 @@ import io
 import re
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -33,7 +34,7 @@ from .models import (
     utcnow,
 )
 from .shop_orders import Input, lock_one
-from .ticket_safety import public_copy
+from .ticket_safety import public_copy, sensitive
 
 router = APIRouter()
 management = APIRouter(prefix="/merchant/{shop_id}/guide")
@@ -382,6 +383,38 @@ def media_path(media):
     if ext not in MIME or not path.is_file() or (ext == ".mp4") != (media.kind == "video"):
         raise HTTPException(404, "素材不存在")
     return path
+
+
+def published_media(db, shop, product_ids):
+    """Public metadata for an already-scoped catalog. Keep storage keys internal."""
+    if not product_ids:
+        return
+    rows = db.scalars(
+        select(ProductMedia)
+        .where(
+            ProductMedia.shop_id == shop.id,
+            ProductMedia.product_id.in_(product_ids),
+            ProductMedia.active.is_(True),
+        )
+        .order_by(ProductMedia.id)
+    )
+    for media in rows:
+        if sensitive(media.caption):
+            continue
+        try:
+            media_path(media)
+        except HTTPException:
+            continue
+        yield (
+            {
+                "id": media.id,
+                "product_id": media.product_id,
+                "kind": media.kind,
+                "caption": media.caption,
+                "url": f"/api/store/{quote(shop.code, safe='')}/media/{media.id}",
+            },
+            media.object_key,
+        )
 
 
 @management.patch("/media/{media_id}")

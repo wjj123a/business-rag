@@ -1,8 +1,27 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Appearance } from '../Appearance'
-import { errorText, type User } from './shop'
+import {
+  date,
+  errorText,
+  matchesOrder,
+  money,
+  orderAmountLabel,
+  returning,
+  returnStates,
+  states,
+  useData,
+  type Order,
+  type User,
+} from './shop'
 import { useStore } from './session'
-import { Brand, Heading, Icon } from './ui'
+import { Brand, Icon, State } from './ui'
+import { guideClient, type Ticket } from './guideApi'
+import './account.css'
+
+const Preferences = lazy(async () => {
+  const [controls] = await Promise.all([import('./GuideControls'), import('./guide.css')])
+  return { default: controls.Preferences }
+})
 
 type AuthProps = {
   register: boolean
@@ -199,38 +218,191 @@ export function Auth({ register, next, shopName, reason, switchMode, homeHref }:
     </div>
   )
 }
-export function Account() {
-  const { user, signOut } = useStore()
+
+// Only show counts for this customer's authenticated shop. No statuses come
+// from cached merchant data or from the guest ticket history.
+const shortcuts = [
+  ['pending', '待付款', 'tag'],
+  ['paid', '待发货', 'box'],
+  ['shipped', '待收货', 'truck'],
+  ['after_sale', '售后中', 'refresh'],
+] as const
+
+function RecentOrder({ order }: { order: Order }) {
+  const first = order.items[0]
+  const quantity = order.items.reduce((sum, l) => sum + l.quantity, 0)
+  const status =
+    order.after_sale && returning(order.after_sale)
+      ? '售后 · ' + returnStates[order.after_sale.status]
+      : states[order.status]
   return (
-    <section className="wrap page account-page">
-      <Heading en="MY ACCOUNT" title="我的账户" />
-      <div className="panel account">
-        <div className="account-owner">
-          <Icon name="user" size={32} />
-          <div>
-            <h2>{user?.username}</h2>
-            <p className="muted">当前店铺的顾客账号</p>
-          </div>
+    <a href={'#/orders/' + encodeURIComponent(order.id)} className="member-recent">
+      {first && <img src={first.image} alt="" loading="lazy" />}
+      <span className="member-copy">
+        <b>
+          {first?.name || '订单 ' + order.id}
+          {order.items.length > 1 && ' 等'}
+        </b>
+        <small>
+          {date(order.created_at)} · 共 {quantity} 件
+        </small>
+      </span>
+      <span className="member-recent-amount">
+        <b>{status}</b>
+        <small>
+          {orderAmountLabel(order.status)} {money(order.total)}
+        </small>
+      </span>
+      <Icon name="next" size={17} />
+    </a>
+  )
+}
+
+function OrderOverview() {
+  const { api } = useStore()
+  const list = useData<Order[]>(api, '/orders')
+  const orders = Array.isArray(list.data) ? list.data : undefined
+  return (
+    <section className="panel member-orders">
+      <div className="member-panel-title">
+        <h2>我的订单</h2>
+        <a href="#/orders" className="text-icon">
+          全部订单 <Icon name="next" size={16} />
+        </a>
+      </div>
+      {orders ? (
+        <>
+          <nav aria-label="按订单状态查看" className="member-states">
+            {shortcuts.map(([key, title, icon]) => {
+              const count = orders.filter((o) => matchesOrder(o, key)).length
+              return (
+                <a
+                  href={'#/orders?status=' + key}
+                  key={key}
+                  aria-label={title + '，' + count + ' 笔'}
+                >
+                  <span>
+                    <Icon name={icon} size={25} />
+                    {count > 0 && <b>{count}</b>}
+                  </span>
+                  {title}
+                </a>
+              )
+            })}
+          </nav>
+          {orders.length ? (
+            <>
+              <h3>最近订单</h3>
+              {orders.slice(0, 3).map((order) => (
+                <RecentOrder key={order.id} order={order} />
+              ))}
+            </>
+          ) : (
+            <div className="member-no-orders">
+              <Icon name="pack" size={32} />
+              <p>还没有订单</p>
+              <a className="btn dark" href="#/browse">
+                去挑选装备 <Icon name="right" size={18} />
+              </a>
+            </div>
+          )}
+        </>
+      ) : (
+        <State
+          variant="table"
+          label="正在读取订单…"
+          error={list.error || (list.data ? '订单暂时不可用' : '')}
+          retry={list.reload}
+        />
+      )}
+    </section>
+  )
+}
+
+function ticketSummary(rows: Ticket[] | undefined) {
+  if (!Array.isArray(rows)) return '查看咨询与售后进度'
+  if (!rows.length) return '暂无工单'
+  const active = rows.filter((t) => !t.confirmed && t.status !== 'resolved')
+  const waiting = active.filter((t) => t.status === 'waiting').length
+  if (waiting) return waiting + ' 条等待你回复'
+  return active.length ? active.length + ' 条正在处理中' : '查看历史工单'
+}
+
+function TicketShortcut() {
+  const { api } = useStore()
+  const tickets = useData<Ticket[]>(api, '/guide/tickets')
+  const note = tickets.loading ? '正在读取工单…' : ticketSummary(tickets.data)
+  return (
+    <a className="member-tool" href="#/tickets">
+      <Icon name="book" />
+      <span className="member-copy">
+        <b>我的工单</b>
+        <small>{note}</small>
+      </span>
+      <Icon name="next" size={17} />
+    </a>
+  )
+}
+
+export function Account() {
+  const { api, shop, user, cart, signOut, openGuide } = useStore()
+  const [editPreferences, setEditPreferences] = useState(false)
+  const service = useMemo(() => guideClient(api, user?.id), [api, user?.id])
+  const quantity = cart.reduce((sum, row) => sum + row.quantity, 0)
+  return (
+    <section className="wrap page member-page">
+      <header className="member-profile">
+        <div className="member-avatar" aria-hidden="true">
+          <Icon name="user" size={34} />
         </div>
-        <a href="#/orders">
-          <Icon name="box" />
-          我的订单
-          <Icon name="next" size={16} />
-        </a>
-        <a href="#/tickets">
-          <Icon name="support" />
-          我的工单
-          <Icon name="next" size={16} />
-        </a>
-        <a href="#/bag">
-          <Icon name="bag" />
-          购物车
-          <Icon name="next" size={16} />
-        </a>
-        <button className="btn outline" onClick={signOut}>
+        <div className="member-identity">
+          <span>我的账户</span>
+          <h1>{user?.username}</h1>
+          <p>
+            <Icon name="bag" size={15} />
+            {shop?.name || '当前店铺的顾客账号'}
+          </p>
+        </div>
+        <button type="button" onClick={signOut}>
           退出登录
         </button>
+      </header>
+      <div className="member-content">
+        <OrderOverview />
+        <section className="panel member-tools">
+          <h2>常用服务</h2>
+          <a className="member-tool" href="#/bag">
+            <Icon name="bag" />
+            <span className="member-copy">
+              <b>购物车</b>
+              <small>{quantity ? '已加入 ' + quantity + ' 件装备' : '查看已选装备'}</small>
+            </span>
+            <Icon name="next" size={17} />
+          </a>
+          <TicketShortcut />
+          <button className="member-tool" type="button" onClick={() => setEditPreferences(true)}>
+            <Icon name="compass" />
+            <span className="member-copy">
+              <b>选购偏好</b>
+              <small>为本店客服设置预算与喜好</small>
+            </span>
+            <Icon name="next" size={17} />
+          </button>
+          <button className="member-tool" type="button" onClick={openGuide}>
+            <Icon name="support" />
+            <span className="member-copy">
+              <b>智能客服</b>
+              <small>咨询装备、订单或售后</small>
+            </span>
+            <Icon name="next" size={17} />
+          </button>
+        </section>
       </div>
+      {editPreferences && (
+        <Suspense fallback={<p role="status">正在打开选购偏好…</p>}>
+          <Preferences service={service} close={() => setEditPreferences(false)} />
+        </Suspense>
+      )}
     </section>
   )
 }

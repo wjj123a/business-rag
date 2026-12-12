@@ -28,6 +28,7 @@ const personal = [
 type Props = {
   full: boolean
   open: boolean
+  orderQuestion?: string
   onReady: () => void
   close: () => void
   productId?: string
@@ -106,7 +107,15 @@ function Trail() {
   )
 }
 
-export default function Guide({ full, open, onReady, close, productId, shopName }: Props) {
+export default function Guide({
+  full,
+  open,
+  onReady,
+  close,
+  productId,
+  shopName,
+  orderQuestion,
+}: Props) {
   useLayoutEffect(onReady, [onReady])
   const visible = full || open
   const { api, user, openLogin, busy, refreshCommerce } = useStore()
@@ -118,8 +127,29 @@ export default function Guide({ full, open, onReady, close, productId, shopName 
   const [loading, setLoading] = useState(!!selected)
   const [error, setError] = useState('')
   const [failed, setFailed] = useState<Ask | null>(null)
-  const [draft, setDraft] = useState('')
-  const [handoff, setHandoff] = useState(false)
+  // The general draft and the current order question must not replace each other.
+  const [general, setGeneral] = useState({ draft: '', handoff: false })
+  const [orderDraft, setOrderDraft] = useState<{
+    question: string
+    draft: string
+    handoff: boolean
+  }>()
+  const initialOrder = { question: orderQuestion || '', draft: orderQuestion || '', handoff: false }
+  const { draft, handoff } = orderQuestion
+    ? orderDraft?.question === orderQuestion
+      ? orderDraft
+      : initialOrder
+    : general
+  function edit(patch: Partial<typeof general>) {
+    if (orderQuestion) {
+      setOrderDraft((prev) => ({
+        ...(prev?.question === orderQuestion ? prev : initialOrder),
+        ...patch,
+      }))
+    } else setGeneral((prev) => ({ ...prev, ...patch }))
+  }
+  const setDraft = (value: string) => edit({ draft: value })
+  const setHandoff = (value: boolean) => edit({ handoff: value })
   const maxLength = 500 - (handoff ? handoffPrefix.length : 0)
   const canSend = !!draft.trim() && draft.length <= maxLength
   const composed = (handoff ? handoffPrefix : '') + draft.trim()
@@ -156,6 +186,13 @@ export default function Guide({ full, open, onReady, close, productId, shopName 
     input = useRef<HTMLTextAreaElement>(null)
   const follow = useRef(true),
     lastReply = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (open && orderQuestion) {
+      input.current?.focus({ preventScroll: true })
+    } else if (!open) {
+      setOrderDraft((prev) => (prev?.draft ? prev : undefined))
+    }
+  }, [open, orderQuestion])
   const product = useData<Product>(
     api,
     visible && productId ? '/products/' + encodeURIComponent(productId) : null,

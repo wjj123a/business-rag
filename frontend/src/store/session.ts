@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react'
-import type { CartLine, Client, Selection, User } from './shop'
+import type { CartLine, Client, Order, Selection, Shop, User } from './shop'
 export type Session = {
   api: Client
+  shop?: Shop
   user: User | null
   cart: CartLine[]
   busy: boolean
@@ -14,6 +15,7 @@ export type Session = {
   signOut: () => void
   notify: (message: string, bag?: boolean) => void
   openGuide: () => void
+  openOrderGuide: (order: Order) => void
 }
 export const Context = createContext<Session | null>(null)
 export const useStore = () => useContext(Context)!

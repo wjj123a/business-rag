@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import auth, bootstrap, commerce, db, main, shop_orders
 from app.config import settings
-from app.models import ShopOrder
+from app.models import ProductMedia, ShopOrder
 
 S = "/api/store/main"
 PASS = "test-customer-123"
@@ -97,6 +97,28 @@ def checkout(p, **changes):
 
 def stock(c, p):
     return ok(c.get(S + "/products/" + p["id"]))["variants"][0]["stock"]
+
+
+def test_detail_only_exposes_current_public_assets_for_that_product(shop):
+    c, admin, path, p, q = shop
+    endpoint = S + "/products/" + p["id"]
+    assert "media" not in p
+    assets = ok(c.get(endpoint))["media"]
+    assert {m["kind"] for m in assets} == {"image", "video"}
+    for asset in assets:
+        assert set(asset) == {"id", "product_id", "kind", "caption", "url"}
+        assert asset["product_id"] == p["id"]
+        assert asset["url"] == S + "/media/" + asset["id"]
+        assert c.get(asset["url"]).is_success
+    assert not {m["id"] for m in assets} & {
+        m["id"] for m in ok(c.get(S + "/products/" + q["id"]))["media"]
+    }
+    ok(c.patch(path + "/guide/media/" + assets[0]["id"], headers=admin, json={"active": False}))
+    assert ok(c.get(endpoint))["media"] == assets[1:]
+    assert c.get(assets[0]["url"]).status_code == 404
+    with db.SessionLocal.begin() as session:
+        session.get(ProductMedia, assets[1]["id"]).object_key = "builtin/missing.webp"
+    assert ok(c.get(endpoint))["media"] == []
 
 
 def test_catalog_seeding_and_customer_validation(shop):
@@ -259,6 +281,8 @@ def test_workspace_order_and_sku_isolation(shop):
     assert len(ok(c.get(other_store + "/products"))) == 30
     assert c.get(other_store + "/me", headers=buyer).status_code == 401
     assert c.get(other_store + "/products/" + p["id"]).status_code == 404
+    for item in ok(c.get(S + "/products/" + p["id"]))["media"]:
+        assert c.get(other_store + "/media/" + item["id"]).status_code == 404
     another = signup(c, path=other_store)
     assert c.post(other_store + "/orders", headers=another, json=checkout(p)).status_code == 404
     assert (

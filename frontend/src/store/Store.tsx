@@ -9,7 +9,8 @@ import {
   useState,
 } from 'react'
 import { Appearance } from '../Appearance'
-import { Catalog, Detail, SearchBox } from './Catalog'
+import { Catalog, SearchBox } from './Catalog'
+import { rememberCatalog } from './catalogReturn'
 import { navigate, useAddress } from '../navigation'
 import { PageBoundary, SkipToContent } from '../PageBoundary'
 import { Loading, type LoadingVariant } from '../Loading'
@@ -31,6 +32,7 @@ import {
 import { Brand, Dialog, Empty, Icon, State } from './ui'
 import './store.css'
 
+const Detail = lazy(() => import('./Detail').then((m) => ({ default: m.Detail })))
 const Guide = lazy(() => import('./Guide'))
 const Auth = lazy(() => import('./Customer').then((m) => ({ default: m.Auth })))
 const Account = lazy(() => import('./Customer').then((m) => ({ default: m.Account })))
@@ -216,6 +218,7 @@ function StoreView({ code, address }: { code: string; address: URL }) {
   } = readStoreRoute(address)
   const [loginReason, setLoginReason] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
+  const [orderQuestion, setOrderQuestion] = useState<string>()
   const [guideLoaded, setGuideLoaded] = useState(false)
   const args = new URLSearchParams(query)
   const home = !page
@@ -251,6 +254,7 @@ function StoreView({ code, address }: { code: string; address: URL }) {
   }, [canonical, address])
   useEffect(() => {
     setGuideOpen(false)
+    setOrderQuestion(undefined)
     if (auth) setToast(undefined)
     else setLoginReason('')
   }, [address, auth])
@@ -358,6 +362,8 @@ function StoreView({ code, address }: { code: string; address: URL }) {
     notify('已退出顾客账号')
   }
   function openLogin(destination = hash) {
+    const product = destination.match(/^#\/p\/([\w-]+)/)?.[1]
+    if (product) rememberCatalog(product)
     navigate(authAddress(homeHref, 'login', destination))
   }
   async function change(variant: string, quantity: number) {
@@ -449,6 +455,7 @@ function StoreView({ code, address }: { code: string; address: URL }) {
     <Context.Provider
       value={{
         api,
+        shop: shop.data,
         user,
         cart,
         busy: busy || loadingCart,
@@ -463,7 +470,14 @@ function StoreView({ code, address }: { code: string; address: URL }) {
         signIn,
         signOut,
         notify,
-        openGuide: () => setGuideOpen(true),
+        openGuide: () => {
+          setOrderQuestion(undefined)
+          setGuideOpen(true)
+        },
+        openOrderGuide: (order) => {
+          setOrderQuestion('请帮我查询尾号 ' + order.id.slice(-8) + ' 的订单物流进度。')
+          setGuideOpen(true)
+        },
       }}
     >
       <div className={standalone ? 'xh customer-auth' : 'xh'}>
@@ -486,6 +500,7 @@ function StoreView({ code, address }: { code: string; address: URL }) {
                   onReady={guideReady}
                   full={page === 'guide'}
                   open={guideOpen}
+                  orderQuestion={orderQuestion}
                   close={() => setGuideOpen(false)}
                   productId={
                     page === 'p'

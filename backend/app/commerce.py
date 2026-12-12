@@ -192,9 +192,12 @@ def products(shop=Depends(public_shop), db=Depends(get_db)):
 
 @store.get("/products/{product_id}")
 def product(product_id: str, shop=Depends(public_shop), db=Depends(get_db)):
+    from .guide_admin import published_media
+
     result = catalog(db, shop.id, ids=[product_id]).get(product_id)
     if not result:
         raise HTTPException(404, "商品不存在或已下架")
+    result["media"] = [item for item, _ in published_media(db, shop, [product_id])]
     return result
 
 

@@ -172,6 +172,7 @@ it('blocks sold-out variants, checks out selected stock with the server quote an
   fireEvent.click(screen.getByText('加入购物车'))
   fireEvent.click(await screen.findByText(/查看购物车/))
   fireEvent.click(await screen.findByText('去结算'))
+  await screen.findByRole('heading', { name: '确认订单' })
   await screen.findByText('¥239')
   expect(screen.getByText('店铺 · 测试店铺')).toBeTruthy()
   fireEvent.click(screen.getByText('提交订单'))

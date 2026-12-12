@@ -25,7 +25,29 @@ export interface Product {
   image: string
   active: boolean
   variants: Variant[]
+  media?: {
+    id: string
+    kind: 'image' | 'video'
+    caption: string
+    url: string
+    product_id: string
+  }[]
 }
+const colors = new Map<string, string>([
+  ['苔绿', '#5e6944'],
+  ['岩黑', '#323532'],
+  ['落日橙', '#cc571f'],
+  ['炭灰', '#555954'],
+  ['松绿', '#33564b'],
+  ['沙色', '#c5ab80'],
+  ['黑色', '#27282a'],
+  ['深海蓝', '#264963'],
+  ['砖红', '#a24837'],
+  ['日照橙', '#ee8a23'],
+  ['卡其', '#b29c72'],
+  ['橄榄绿', '#676c43'],
+])
+export const swatch = (label: string) => colors.get(label)
 export interface Selection {
   variant_id: string
   quantity: number
@@ -84,6 +106,19 @@ export type Order = Amounts & {
   events: { status: string; created_at: string; note: string }[]
 }
 export const categories = ['户外背包', '户外服饰', '露营装备', '户外鞋履', '户外配件']
+export const orderAmountLabel = (status: Order['status']) =>
+  (
+    ({
+      pending: '应付',
+      paid: '实付',
+      shipped: '实付',
+      completed: '实付',
+      cancelled: '订单金额',
+      refunded: '已退',
+    }) as const
+  )[status]
+export const matchesOrder = (o: Order, status: string) =>
+  status === 'after_sale' ? returning(o.after_sale) : !status || o.status === status
 export const money = (n: number) =>
   '¥' +
   (n / 100).toLocaleString('zh-CN', {

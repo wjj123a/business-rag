@@ -3,13 +3,11 @@
 import hashlib
 import json
 import re
-from urllib.parse import quote
 
-from fastapi import HTTPException
 from sqlalchemy import and_, select
 
 from . import commerce, guide_admin, guide_recall, knowledge_loop
-from .models import DocumentChunk, ProductMedia, PublicExcerpt, Shop
+from .models import DocumentChunk, PublicExcerpt, Shop
 from .shop_orders import first_order_discount
 from .ticket_safety import sensitive
 
@@ -44,25 +42,9 @@ def inventory(db, shop_id):
         excerpts[e.id] = {"id": e.id, "title": e.title, "text": e.text, "product_id": e.product_id}
     media = {}
     duplicates = {}
-    for m in db.scalars(
-        select(ProductMedia)
-        .where(ProductMedia.shop_id == shop_id, ProductMedia.active.is_(True))
-        .order_by(ProductMedia.id)
-    ):
-        if m.product_id not in products or sensitive(m.caption):
-            continue
-        try:
-            guide_admin.media_path(m)
-        except HTTPException:
-            continue
-        media[m.id] = {
-            "id": m.id,
-            "product_id": m.product_id,
-            "kind": m.kind,
-            "caption": m.caption,
-            "url": f"/api/store/{quote(shop.code, safe='')}/media/{m.id}",
-        }
-        duplicates[m.id] = m.object_key
+    for item, key in guide_admin.published_media(db, shop, list(products)):
+        media[item["id"]] = item
+        duplicates[item["id"]] = key
     return {
         "products": products,
         "excerpts": excerpts,
