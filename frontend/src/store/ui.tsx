@@ -106,9 +106,9 @@ export function Icon({ name, size = 22 }: { name: keyof typeof icons; size?: num
     </svg>
   )
 }
-export function Brand() {
+export function Brand({ href = '#/' }: { href?: string }) {
   return (
-    <a className="brand" href="#/" aria-label="星禾户外首页">
+    <a className="brand" href={href} aria-label="星禾户外首页">
       <svg width="48" height="38" viewBox="0 0 54 40" aria-hidden="true">
         <path
           d="M1 35 20 5l5 8-4 6-1-2-11 18zm12 0L33 3l20 32h-9L33 16l-4 7 7 12h-9l-2-5-3 5z"

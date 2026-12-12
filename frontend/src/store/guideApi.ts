@@ -101,8 +101,7 @@ export function guideClient(api: Client, customer?: string) {
     }
     if (!res.ok) {
       if (res.status === 401 && token && api.token() === token) {
-        api.save()
-        window.dispatchEvent(new Event('xinghe-expired'))
+        api.expire()
       }
       const detail = (await res.json().catch(() => null))?.detail
       throw new Failure(

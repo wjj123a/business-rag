@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import Store from '../src/store/Store'
+import { authAddress, safeDestination } from '../src/store/customerRoutes'
 import {
   client,
   money,
@@ -71,6 +72,8 @@ function mock(handler?: (path: string, body: any) => Response | undefined) {
         '/me': user,
         '/cart': cart,
         '/register': { user, token },
+        '/login': { user, token },
+        '/orders': [order],
         '/orders/order1': current,
       }
       if (path === '/cart/green') {
@@ -130,13 +133,19 @@ it('registers a customer from a gated bag, then allows logout without touching t
   sessionStorage.setItem('business-rag:/api/', 'merchant')
   history.replaceState(null, '', '#/bag')
   render(<Store />)
-  fireEvent.click(await screen.findByText('立即注册'))
+  await screen.findByText('登录成功后，自动返回购物车。')
+  expect(location.pathname).toBe('/shop/sample/login')
+  expect(document.querySelector('.header, .footer, .gd-launch')).toBeNull()
+  fireEvent.click(screen.getByText('立即注册'))
   await screen.findByLabelText('确认密码')
+  expect(location.pathname).toBe('/shop/sample/register')
+  expect(decodeURIComponent(location.hash)).toBe('#next=#/bag')
   fireEvent.change(await screen.findByLabelText('用户名'), { target: { value: 'buyer' } })
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'long-pass' } })
   fireEvent.change(screen.getByLabelText('确认密码'), { target: { value: 'long-pass' } })
   fireEvent.click(screen.getByRole('button', { name: '注册并登录' }))
   await screen.findByText('购物车还是空的')
+  expect(location.pathname + location.hash).toBe('/shop/sample#/bag')
   expect(calls.find((c) => c.path === '/register')?.body).toEqual({
     username: 'buyer',
     password: 'long-pass',
@@ -145,6 +154,7 @@ it('registers a customer from a gated bag, then allows logout without touching t
   fireEvent.click(screen.getByLabelText('我的账户'))
   fireEvent.click(await screen.findByText('退出登录'))
   await screen.findByText('精选装备')
+  expect(location.pathname + location.hash).toBe('/shop/sample')
   expect(client('sample').token()).toBeNull()
   expect(sessionStorage.getItem('business-rag:/api/')).toBe('merchant')
 })
@@ -206,4 +216,110 @@ it('retains a checkout key after lost responses and only clears the draft on suc
     'retry-safe-key',
     'retry-safe-key',
   ])
+})
+
+async function submitLogin() {
+  fireEvent.change(await screen.findByLabelText('用户名'), { target: { value: 'buyer' } })
+  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'long-pass' } })
+  fireEvent.click(screen.getByRole('button', { name: '登录' }))
+}
+
+it.each(['account', 'checkout', 'orders', 'orders/order1'])(
+  'protects a direct link to %s before rendering any private data',
+  async (page) => {
+    mock()
+    history.replaceState(null, '', '/shop/sample#/' + page)
+    render(<Store />)
+    await screen.findByLabelText('用户名')
+    expect(location.pathname).toBe('/shop/sample/login')
+    expect(decodeURIComponent(location.hash)).toBe('#next=#/' + page)
+    expect(calls.every((c) => c.path === '')).toBe(true)
+    expect(screen.getByText('返回商城').getAttribute('href')).toBe('/shop/sample')
+  },
+)
+
+it('returns to the exact order after switching modes, reloading and logging in', async () => {
+  mock()
+  history.replaceState(null, '', '/shop/sample#/orders/order1')
+  const view = render(<Store />)
+  fireEvent.click(await screen.findByText('立即注册'))
+  expect(location.pathname).toBe('/shop/sample/register')
+  view.unmount()
+  render(<Store />)
+  fireEvent.click(await screen.findByText('返回登录'))
+  await screen.findByText('登录成功后，自动返回订单详情。')
+  await submitLogin()
+  await screen.findByText('待付款')
+  expect(location.pathname + location.hash).toBe('/shop/sample#/orders/order1')
+  expect(calls.find((c) => c.path === '/orders/order1')?.auth).toBe('Bearer ' + token)
+})
+
+it('restores product choices after login without automatically placing an order or adding to cart', async () => {
+  mock()
+  history.replaceState(null, '', '#/p/pack')
+  render(<Store />)
+  fireEvent.click(await screen.findByLabelText('增加数量'))
+  fireEvent.click(screen.getByText('立即购买'))
+  await screen.findByText('登录成功后，自动返回商品详情。')
+  await submitLogin()
+  expect((await screen.findByLabelText('购买数量')).textContent).toBe('2')
+  expect(location.hash).toBe('#/p/pack?v=green&n=2')
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual(['/login'])
+})
+
+it('restores an existing session instead of showing the login form, including from legacy links', async () => {
+  mock()
+  client('sample').save(token)
+  history.replaceState(null, '', '/shop/sample#/signin?next=%23%2Faccount')
+  render(<Store />)
+  await screen.findByText('退出登录')
+  expect(location.pathname + location.hash).toBe('/shop/sample#/account')
+  expect(calls.some((c) => c.path === '/me')).toBe(true)
+})
+
+it.each([true, false])(
+  'recovers expired checkout for original buyer only (same buyer: %s)',
+  async (sameBuyer) => {
+    mock((path) =>
+      path === '/me' ? Response.json({ detail: 'expired' }, { status: 401 }) : undefined,
+    )
+    const api = client('sample')
+    api.save('expired')
+    api.setDraft({
+      owner: sameBuyer ? user.id : 'another',
+      items: [{ variant_id: 'green', quantity: 1 }],
+      from_cart: false,
+      request_key: 'keep-on-retry',
+    })
+    history.replaceState(null, '', '#/checkout')
+    render(<Store />)
+    await screen.findByText('登录已过期，请重新登录')
+    expect(location.pathname).toBe('/shop/sample/login')
+    await submitLogin()
+    await screen.findByText(sameBuyer ? '¥239' : '请重新选择要结算的商品')
+    expect(api.draft()?.request_key).toBe(sameBuyer ? 'keep-on-retry' : undefined)
+    expect(calls.some((c) => c.path === '/quote')).toBe(sameBuyer)
+    expect(calls.some((c) => c.path === '/orders')).toBe(false)
+  },
+)
+
+it('only returns to known storefront destinations within the same shop', () => {
+  expect(authAddress('/', 'login', '#/')).toBe('/login')
+  expect(authAddress('/shop/sample', 'register', '#/guide?product=pack')).toBe(
+    '/shop/sample/register#next=%23%2Fguide%3Fproduct%3Dpack',
+  )
+  for (const bad of [
+    '//example.invalid',
+    'https://example.invalid',
+    '/shop/other',
+    '#/../other',
+    '#/signin',
+    '#/signup',
+    '#/admin',
+    '#/register',
+    '#/browse?#/login',
+    '#/orders/a/b',
+  ]) {
+    expect(safeDestination(bad)).toBe('#/')
+  }
 })

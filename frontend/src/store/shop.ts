@@ -125,6 +125,11 @@ export function client(code: string) {
       sessionStorage.removeItem(key + 'checkout')
     }
   }
+  function expire() {
+    // Keep the checkout key for the same buyer to retry after re-authentication.
+    sessionStorage.removeItem(key + 'token')
+    window.dispatchEvent(new Event('xinghe-expired'))
+  }
   function draft(): Draft | null {
     try {
       return JSON.parse(sessionStorage.getItem(key + 'checkout') || 'null')
@@ -155,8 +160,7 @@ export function client(code: string) {
     const body = await r.json().catch(() => null)
     if (!r.ok) {
       if (r.status === 401 && headers.Authorization && t === token()) {
-        save()
-        window.dispatchEvent(new Event('xinghe-expired'))
+        expire()
       }
       const detail = body?.detail
       throw new Failure(
@@ -171,7 +175,7 @@ export function client(code: string) {
     if (body == null) throw new Error('未收到商城数据，请刷新重试')
     return body as T
   }
-  return { code, save, token, draft, setDraft, request }
+  return { code, save, expire, token, draft, setDraft, request }
 }
 export type Client = ReturnType<typeof client>
 export function useData<T>(api: Client, path: string | null) {

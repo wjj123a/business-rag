@@ -6,6 +6,7 @@ import { Bag, Checkout } from './Purchase'
 import { OrderDetail, Orders } from './Orders'
 import { Tickets } from './Tickets'
 import { Context, useStore } from './session'
+import { authAddress, isProtected, readStoreRoute, shopHome } from './customerRoutes'
 import {
   browse,
   categories,
@@ -22,26 +23,8 @@ import { Brand, Dialog, Empty, Icon, State } from './ui'
 import './store.css'
 import Guide from './Guide'
 
-const signin = (next: string) => '#/signin?next=' + encodeURIComponent(next)
-const routes = ['', 'browse', 'p', 'bag', 'checkout', 'orders', 'account', 'guide', 'tickets']
-function storeRoute() {
-  const { pathname, hash, search } = location
-  if (/^\/chat\/?$/.test(pathname)) {
-    if (!hash) return '#/guide' + search
-    history.replaceState(null, '', '/' + hash)
-  }
-  if (location.pathname === '/' && /^#\/guide(?:\?|$)/.test(hash)) {
-    history.replaceState(null, '', '/chat' + hash.slice('#/guide'.length))
-  }
-  return hash
-}
-function returnPath(value: string | null) {
-  return value && value.startsWith('#/') && routes.includes(value.slice(2).split(/[/?]/)[0])
-    ? value
-    : '#/'
-}
 function Header({ page, name }: { page: string; name: string }) {
-  const { user, cart, api, openGuide } = useStore()
+  const { user, cart, api, openGuide, openLogin } = useStore()
   const [overlay, setOverlay] = useState<'menu' | 'search'>()
   const close = () => setOverlay(undefined)
   useEffect(() => {
@@ -99,7 +82,24 @@ function Header({ page, name }: { page: string; name: string }) {
             </button>
             <a
               className="icon"
-              href={user ? '#/account' : '#/signin'}
+              href={
+                user
+                  ? '#/account'
+                  : authAddress(shopHome(location.pathname), 'login', location.hash)
+              }
+              onClick={(event) => {
+                if (
+                  !user &&
+                  event.button === 0 &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
+                  event.preventDefault()
+                  openLogin()
+                }
+              }}
               aria-label={user ? '我的账户' : '顾客登录'}
               title={user ? user.username : '顾客登录'}
             >
@@ -183,17 +183,19 @@ const labels: Record<string, string> = {
   orders: '我的订单',
   account: '我的账户',
   checkout: '确认订单',
-  signin: '顾客登录',
-  signup: '注册顾客账号',
+  login: '顾客登录',
+  register: '注册顾客账号',
   guide: '智能客服',
   tickets: '我的工单',
 }
 export default function Store() {
   const api = useMemo(() => client(storeCode(location.pathname)), [])
-  const [hash, setHash] = useState(storeRoute)
+  const [{ hash, auth, next = '#/', home: homeHref }, setRoute] = useState(readStoreRoute)
+  const [loginReason, setLoginReason] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
   const [path, search] = hash.replace(/^#\/?/, '').split('?')
-  const [page, id] = path.split('/')
+  const [storePage, id] = path.split('/')
+  const page = auth || storePage
   const args = new URLSearchParams(search)
   const home = !page
   const shop = useData<Shop>(api, '')
@@ -213,18 +215,29 @@ export default function Store() {
     const t = setTimeout(() => setToast(undefined), 4200)
     return () => clearTimeout(t)
   }, [toast])
-  useEffect(() => {
-    const fn = () => {
-      setHash(storeRoute())
-      setGuideOpen(false)
-    }
-    window.addEventListener('hashchange', fn)
-    window.addEventListener('popstate', fn)
-    return () => {
-      window.removeEventListener('hashchange', fn)
-      window.removeEventListener('popstate', fn)
-    }
+  const syncRoute = useCallback(() => {
+    const route = readStoreRoute()
+    setRoute(route)
+    setGuideOpen(false)
+    if (route.auth) setToast(undefined)
+    else setLoginReason('')
   }, [])
+  const navigate = useCallback(
+    (url: string, replace = false) => {
+      if (replace) history.replaceState(null, '', url)
+      else history.pushState(null, '', url)
+      syncRoute()
+    },
+    [syncRoute],
+  )
+  useEffect(() => {
+    window.addEventListener('hashchange', syncRoute)
+    window.addEventListener('popstate', syncRoute)
+    return () => {
+      window.removeEventListener('hashchange', syncRoute)
+      window.removeEventListener('popstate', syncRoute)
+    }
+  }, [syncRoute])
   useEffect(() => {
     document.title = (labels[page] ? labels[page] + ' · ' : '') + '星禾户外'
     document.documentElement.scrollTop = 0
@@ -272,44 +285,49 @@ export default function Store() {
       })
   }, [api])
   const reset = useCallback(() => {
-    api.save()
     setUser(null)
     setChecking(false)
     setSessionError('')
     setCartError('')
     refresh()
-  }, [api, refresh])
+  }, [refresh])
   useEffect(() => {
     const expired = () => {
       reset()
-      notify('登录已过期，请重新登录')
-      location.hash = signin(returnPath(storeRoute()))
+      const current = readStoreRoute()
+      setLoginReason('登录已过期，请重新登录')
+      navigate(authAddress(current.home, 'login', current.next || current.hash), true)
     }
     window.addEventListener('xinghe-expired', expired)
     check()
     return () => window.removeEventListener('xinghe-expired', expired)
-  }, [check, reset, notify])
+  }, [check, reset, navigate])
   useEffect(() => {
-    if (user) refresh()
-  }, [user, refresh, page])
-  const gated = ['bag', 'orders', 'checkout', 'account'].includes(page)
-  const auth = page === 'signup' || page === 'signin'
+    if (user && !auth) refresh()
+  }, [user, auth, refresh, page])
+  const gated = isProtected(page)
   useEffect(() => {
-    if (auth && user) location.replace(returnPath(new URLSearchParams(search).get('next')))
-  }, [auth, user, search])
+    // Wait for the saved session before redirecting. Replace the restricted entry
+    // so Back returns to the last public page, not another login prompt.
+    if (checking || sessionError) return
+    if (gated && !user) navigate(authAddress(homeHref, 'login', hash), true)
+    else if (auth && user) navigate(homeHref + (next === '#/' ? '' : next), true)
+  }, [auth, gated, user, checking, sessionError, homeHref, hash, next, navigate])
   function signIn(u: User, t: string) {
+    if (api.draft()?.owner !== u.id) api.setDraft(null)
     api.save(t)
     setUser(u)
     setChecking(false)
     setSessionError('')
   }
   function signOut() {
+    api.save()
     reset()
-    location.replace('#/')
+    navigate(homeHref, true)
     notify('已退出顾客账号')
   }
-  function openLogin(next = hash) {
-    location.hash = signin(returnPath(next))
+  function openLogin(destination = hash) {
+    navigate(authAddress(homeHref, 'login', destination))
   }
   async function change(variant: string, quantity: number) {
     if (busy) return
@@ -347,14 +365,23 @@ export default function Store() {
     if (!shop.data) return <State error={shop.error} retry={shop.reload} />
     if (checking || sessionError) return <State error={sessionError} retry={check} />
     if (page === 'guide') return null
-    if ((gated && !user) || auth)
+    if (gated && !user) return null
+    if (auth) {
+      if (user) return null
       return (
         <Auth
-          key={hash}
-          register={page === 'signup'}
-          next={auth ? returnPath(args.get('next')) : returnPath(hash)}
+          key={auth + next}
+          register={auth === 'register'}
+          next={next}
+          reason={auth === 'login' ? loginReason : undefined}
+          homeHref={homeHref}
+          shopName={shop.data.name}
+          switchMode={() =>
+            navigate(authAddress(homeHref, auth === 'register' ? 'login' : 'register', next), true)
+          }
         />
       )
+    }
     if (home || page === 'browse')
       return <Catalog home={home} args={args} key={page + commerceRevision} />
     if (page === 'p' && id) return <Detail id={id} args={args} key={hash + commerceRevision} />
@@ -371,6 +398,8 @@ export default function Store() {
       )
     return <Empty title="没有找到这个页面" />
   }
+  const standalone = !!auth || (gated && !user)
+  const showShop = page !== 'guide' && !standalone
   return (
     <Context.Provider
       value={{
@@ -392,11 +421,11 @@ export default function Store() {
         openGuide: () => setGuideOpen(true),
       }}
     >
-      <div className="xh">
-        {page !== 'guide' && <Header page={page} name={shop.data?.name || ''} />}
+      <div className={standalone ? 'xh customer-auth' : 'xh'}>
+        {showShop && <Header page={page} name={shop.data?.name || ''} />}
         <main>{content()}</main>
-        {page !== 'guide' && <Footer />}
-        {shop.data && !checking && !sessionError && !auth && (!gated || !!user) && (
+        {showShop && <Footer />}
+        {shop.data && !checking && !sessionError && !standalone && (
           <Guide
             key={api.code + ':' + (user?.id || 'guest')}
             full={page === 'guide'}
@@ -408,7 +437,7 @@ export default function Store() {
             shopName={shop.data.name}
           />
         )}
-        {toast && (
+        {toast && !standalone && (
           <div className="toast" role="status">
             {toast.message}
             {toast.bag && (
