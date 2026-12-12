@@ -58,7 +58,12 @@ export default function TicketAdmin({ shopId, query = '' }: { shopId: string; qu
   const [saving, setSaving] = useState(false)
   const writing = useRef(false)
   const [search, setSearch] = useState(''),
-    [status, setStatus] = useState(''),
+    [status, setStatus] = useState(() => {
+      const filter = params.get('status') || ''
+      return !initialId && !params.has('candidate') && Object.hasOwn(ticketNames, filter)
+        ? filter
+        : ''
+    }),
     [kind, setKind] = useState('')
   const [cluster, setCluster] = useState<Cluster>()
   const [page, setPage] = useState(1),

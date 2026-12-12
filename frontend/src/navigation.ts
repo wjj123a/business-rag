@@ -32,25 +32,49 @@ export function splitHash(hash: string) {
   }
 }
 
+// The active KB also determines the shop. Store identifiers only, never credentials
+// or permission flags. Workspace revalidates the selection against the user's KBs.
+const selectionKey = (userId: string) => 'business-rag:kb:' + userId
+export function useWorkspaceKB(userId: string) {
+  return useSyncExternalStore(subscribe, () => {
+    const entry = history.state?.workspaceKB
+    return entry?.userId === userId && typeof entry.id === 'string'
+      ? entry.id
+      : sessionStorage.getItem(selectionKey(userId)) || ''
+  })
+}
+export function rememberWorkspaceKB(userId: string, id: string, hash?: string) {
+  const entry = history.state?.workspaceKB
+  sessionStorage.setItem(selectionKey(userId), id)
+  if (entry?.userId === userId && entry.id === id && !hash) return
+  history.replaceState({ ...history.state, workspaceKB: { userId, id } }, '', hash || location.href)
+  window.dispatchEvent(new Event(changed))
+}
+
+const overview = { path: '/overview', name: '运营概览', scope: 'shop', group: '店铺运营' } as const
+const chat = { path: '/chat', name: '智能问答', scope: 'kb', group: '知识中心' } as const
+export const workspaceHome = (admin: boolean) => (admin ? overview : chat)
 export const workspacePages = [
-  { path: '/chat', name: '智能问答', scope: 'kb' },
-  { path: '/library', name: '知识库管理', scope: 'kb' },
-  { path: '/search', name: '检索测试', scope: 'kb' },
-  { path: '/products', name: '商品与库存', scope: 'shop' },
-  { path: '/orders', name: '订单管理', scope: 'shop' },
-  { path: '/guide', name: '对客知识与素材', scope: 'shop' },
-  { path: '/tickets', name: '工单与知识改进', scope: 'shop' },
-  { path: '/eval', name: '评测与调试', scope: 'shop' },
-  { path: '/users', name: '账户管理', scope: 'workspace' },
+  overview,
+  { path: '/products', name: '商品与库存', scope: 'shop', group: '店铺运营' },
+  { path: '/orders', name: '订单管理', scope: 'shop', group: '店铺运营' },
+  { path: '/tickets', name: '工单与知识改进', scope: 'shop', group: '客服与工单' },
+  { path: '/guide', name: '对客知识与素材', scope: 'shop', group: '客服与工单' },
+  chat,
+  { path: '/library', name: '知识库管理', scope: 'kb', group: '知识中心' },
+  { path: '/search', name: '检索测试', scope: 'kb', group: '知识中心' },
+  { path: '/eval', name: '评测与调试', scope: 'shop', group: 'AI 运营' },
+  { path: '/users', name: '账户管理', scope: 'workspace', group: '系统设置' },
 ] as const
 
 export function workspaceRoute(hash: string, admin: boolean) {
   const { path, query } = splitHash(hash)
-  const target = path === '/' || path === '/register' ? '/chat' : path
+  const home = workspaceHome(admin)
+  const target = path === '/' || path === '/register' ? home.path : path
   const requested = workspacePages.find((r) =>
     matchPath({ path: r.path, caseSensitive: true }, target),
   )
   const forbidden = !!requested && !admin && requested.scope !== 'kb'
-  const page = !requested || forbidden ? workspacePages[0] : requested
+  const page = !requested || forbidden ? home : requested
   return { page, query: forbidden ? '' : query, forbidden, missing: !requested }
 }

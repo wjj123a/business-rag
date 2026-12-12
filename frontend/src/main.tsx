@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import {
   Alert,
   App,
@@ -20,6 +20,8 @@ import zhCN from 'antd/locale/zh_CN'
 import { Appearance, useDark } from './Appearance'
 import {
   BookOutlined,
+  AppstoreOutlined,
+  TagsOutlined,
   ExperimentOutlined,
   CheckCircleOutlined,
   CloudServerOutlined,
@@ -56,25 +58,36 @@ import { useUploads } from './uploads'
 import Access from './Access'
 import { Loading } from './Loading'
 import { PageBoundary, SkipToContent } from './PageBoundary'
-import { navigate, useAddress, workspacePages, workspaceRoute } from './navigation'
+import {
+  navigate,
+  useAddress,
+  workspaceHome,
+  workspacePages,
+  workspaceRoute,
+  useWorkspaceKB,
+  rememberWorkspaceKB,
+} from './navigation'
 import { storefrontPath } from './site'
 import './style.css'
+import './workspaceShell.css'
 
 dayjs.locale('zh-cn')
 const Chat = lazy(() => import('./Chat'))
 const Library = lazy(() => import('./Library'))
 const Search = lazy(() => import('./Search'))
 const Accounts = lazy(() => import('./People').then((m) => ({ default: m.Accounts })))
+const Overview = lazy(() => import('./Overview'))
 const Merchant = lazy(() => import('./Merchant'))
 const GuideAdmin = lazy(() => import('./GuideAdmin'))
 const TicketAdmin = lazy(() => import('./TicketAdmin'))
 const EvalAdmin = lazy(() => import('./EvalAdmin'))
 const mark = publicAsset('mark.svg')
 const routeIcons = {
+  '/overview': <AppstoreOutlined />,
   '/chat': <CommentOutlined />,
   '/library': <BookOutlined />,
   '/search': <SearchOutlined />,
-  '/products': <ShopOutlined />,
+  '/products': <TagsOutlined />,
   '/orders': <ProfileOutlined />,
   '/guide': <CustomerServiceOutlined />,
   '/tickets': <SolutionOutlined />,
@@ -181,26 +194,36 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ],
   }
   const [kbs, setKbs] = useState<KB[]>([]),
-    [kbId, setKbId] = useState(''),
     [loaded, setLoaded] = useState(false),
     [loadError, setLoadError] = useState('')
   const [status, setStatus] = useState<Status>()
   const { hash } = useAddress()
-  const { page, query, forbidden, missing } = workspaceRoute(hash, user.is_admin)
+  const { page, query: requestedQuery, forbidden, missing } = workspaceRoute(hash, user.is_admin)
+  const home = workspaceHome(user.is_admin)
+  const homeHash = '#' + home.path
+  const saved = useWorkspaceKB(user.id)
+  // Commit a newly created KB together with the refreshed list before persisting its ID.
+  const [nextKB, setNextKB] = useState('')
+  const selected = nextKB || saved
+  const kb = kbs.find((k) => k.id === selected) || kbs[0]
+  const stale = !!selected && !!kb && selected !== kb.id
+  const query = stale ? '' : requestedQuery
   const listRequest = useRef<AbortController>()
   const [uploads, control] = useUploads()
-  const [rev, setRev] = useState(0)
   const refresh = useCallback(
     async (id?: string) => {
       listRequest.current?.abort()
       const request = new AbortController()
       listRequest.current = request
+      const from = location.href
       setLoadError('')
       try {
         const rows = await api<KB[]>('kbs', 'GET', undefined, request.signal)
         if (request.signal.aborted) return
         setKbs(rows)
-        setKbId((prev) => rows.find((k) => k.id === (id || prev))?.id || rows[0]?.id || '')
+        if (id && from === location.href && rows.some((k) => k.id === id)) {
+          setNextKB(id)
+        }
         setLoaded(true)
       } catch (e) {
         if (request.signal.aborted) return
@@ -222,9 +245,16 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   }, [refresh, health])
   useEffect(() => {
     if (forbidden) message.warning('当前账号无权访问该页面，已返回智能问答。')
-    if (forbidden || hash === '#/register') navigate('#/chat', true)
-  }, [forbidden, hash, message])
-  const kb = kbs.find((k) => k.id === kbId)
+    if (forbidden || !hash || hash === '#/' || hash === '#/register') navigate(homeHash, true)
+  }, [forbidden, hash, homeHash, message])
+  // Preserve each entry's scope across Back/Forward without changing deep-link formats.
+  // If membership changed, drop filters and detail IDs before showing a different shop.
+  useLayoutEffect(() => {
+    if (!kb) return
+    const reset = stale && requestedQuery && !missing ? '#' + page.path : undefined
+    rememberWorkspaceKB(user.id, kb.id, reset)
+    if (nextKB) setNextKB('')
+  }, [hash, kb, user.id, stale, requestedQuery, missing, page.path, nextKB])
   const storeLink = storefrontPath(kb?.shop_code)
   const routes = workspacePages.filter((r) => user.is_admin || r.scope === 'kb')
   const trading = page.scope === 'shop'
@@ -241,8 +271,11 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       }))
     : kbs.map((k) => ({ value: k.id, label: k.shop_name + ' / ' + k.name }))
   const changeScope = (id: string) => {
-    setKbId(trading ? kbs.find((k) => k.shop_id === id)?.id || '' : id)
-    setRev((x) => x + 1)
+    const next = kbs.find((k) => (trading ? k.shop_id : k.id) === id)
+    if (!next || kb?.id === next.id) return
+    listRequest.current?.abort()
+    rememberWorkspaceKB(user.id, next.id, query && !missing ? '#' + page.path : undefined)
+    if (window.scrollY) window.scrollTo(0, 0)
   }
   const running = uploads.filter((u) =>
     ['uploading', 'queued', 'hashing', 'merging'].includes(u.state),
@@ -255,6 +288,15 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const [compact, setCompact] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
+    if (!menuOpen) return
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const dismiss = () => {
+      if (desktop.matches) setMenuOpen(false)
+    }
+    desktop.addEventListener('change', dismiss)
+    return () => desktop.removeEventListener('change', dismiss)
+  }, [menuOpen])
+  useEffect(() => {
     document.title = (missing ? '页面未找到' : page.name) + ' · 商知'
     setMenuOpen(false)
     if (window.scrollY) window.scrollTo(0, 0)
@@ -264,23 +306,23 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     <nav className="admin-nav" aria-label="工作台导航">
       <a
         className="desk-brand"
-        href="#/chat"
+        href={homeHash}
         aria-label="商知工作台"
         onClick={() => setMenuOpen(false)}
       >
         <img src={mark} alt="" />
-        {!collapsed && <strong>商知</strong>}
+        {!collapsed && (
+          <>
+            <strong>商知</strong>
+            <span>商家工作台</span>
+          </>
+        )}
       </a>
       <div className="nav-groups">
-        {[
-          ['知识库', ['/chat', '/library', '/search']],
-          ['店铺运营', ['/products', '/orders', '/guide', '/tickets']],
-          ['工作空间', ['/eval', '/users']],
-        ].map(([label, paths]) => {
-          const links = routes.filter((r) => paths.includes(r.path))
-          if (!links.length) return null
+        {Array.from(new Set(routes.map((r) => r.group))).map((label) => {
+          const links = routes.filter((r) => r.group === label)
           return (
-            <div key={String(label)} className="nav-group">
+            <div key={label} className="nav-group" role="group" aria-label={label}>
               {!collapsed && <div className="nav-label">{label}</div>}
               {links.map((r) => (
                 <Tooltip key={r.path} placement="right" title={collapsed ? r.name : null}>
@@ -330,6 +372,13 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       <Drawer
         width={268}
         open={menuOpen}
+        destroyOnHidden
+        afterOpenChange={(open) => {
+          if (open)
+            document
+              .querySelector<HTMLElement>('.mobile-desk-nav .nav-group [aria-current="page"]')
+              ?.focus()
+        }}
         rootClassName="mobile-desk-nav"
         placement="left"
         onClose={() => setMenuOpen(false)}
@@ -348,25 +397,35 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             icon={<MenuOutlined />}
             onClick={() => setMenuOpen(true)}
           />
-          <div className="scope">
-            <ShopOutlined />
-            <Select
-              aria-label={trading ? '当前店铺' : '当前知识库'}
-              variant="borderless"
-              showSearch
-              optionFilterProp="label"
-              value={trading ? kb?.shop_id : kbId || undefined}
-              onChange={changeScope}
-              placeholder={trading ? '选择店铺' : '选择知识库'}
-              options={scopeOptions}
-              notFoundContent={trading ? '暂无可访问的店铺' : '暂无可访问的知识库'}
-            />
-            {kb && !trading && (
-              <Tag bordered={false} className="scope-role">
-                {roleNames[kb.role]}
-              </Tag>
-            )}
-          </div>
+          {page.scope === 'workspace' ? (
+            <div className="scope desk-workspace">
+              <TeamOutlined />
+              工作空间
+            </div>
+          ) : (
+            <div className="scope">
+              {trading ? <ShopOutlined /> : <BookOutlined />}
+              <Select
+                aria-label={trading ? '当前店铺' : '当前知识库'}
+                variant="borderless"
+                showSearch
+                loading={!loaded && !loadError}
+                popupMatchSelectWidth={false}
+                classNames={{ popup: { root: 'desk-scope-list' } }}
+                optionFilterProp="label"
+                value={trading ? kb?.shop_id : kb?.id}
+                onChange={changeScope}
+                placeholder={trading ? '选择店铺' : '选择知识库'}
+                options={scopeOptions}
+                notFoundContent={trading ? '暂无可访问的店铺' : '暂无可访问的知识库'}
+              />
+              {kb && !trading && (
+                <Tag bordered={false} className="scope-role">
+                  {roleNames[kb.role]}
+                </Tag>
+              )}
+            </div>
+          )}
           <div className="desk-actions">
             {running > 0 && (
               <Button
@@ -390,12 +449,12 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
           </div>
         </header>
         <main className="workspace-view" data-content tabIndex={-1}>
-          <PageBoundary route={hash} home="#/chat">
+          <PageBoundary route={hash + ':' + (kb?.id || '')} home={homeHash}>
             <Suspense fallback={loading}>
               {missing ? (
                 <Empty className="no-kb" description="没有找到这个工作台页面">
-                  <Button type="primary" href="#/chat">
-                    返回智能问答
+                  <Button type="primary" href={homeHash}>
+                    返回{home.name}
                   </Button>
                 </Empty>
               ) : !loaded ? (
@@ -420,9 +479,11 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                 <Empty
                   className="no-kb"
                   description={
-                    user.is_admin
-                      ? '先创建知识库并发布文档，再来提问。'
-                      : '暂无可访问的知识库，请联系管理员授权。'
+                    trading
+                      ? '当前没有可管理的店铺。'
+                      : user.is_admin
+                        ? '先创建知识库并发布文档，再来提问。'
+                        : '暂无可访问的知识库，请联系管理员授权。'
                   }
                 >
                   {user.is_admin && (
@@ -431,6 +492,8 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                     </Button>
                   )}
                 </Empty>
+              ) : page.path === '/overview' && user.is_admin ? (
+                <Overview key={kb.shop_id} shopId={kb.shop_id} query={query} />
               ) : page.path === '/eval' && user.is_admin ? (
                 <EvalAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
               ) : page.path === '/tickets' && user.is_admin ? (
@@ -441,12 +504,14 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                 <Merchant
                   key={kb.shop_id + page.path}
                   shopId={kb.shop_id}
+                  query={query}
+                  userId={user.id}
                   orders={page.path === '/orders'}
                 />
               ) : page.path === '/search' ? (
                 <Search key={kb.id} kb={kb} />
               ) : (
-                <Chat key={kb.id + rev} kb={kb} status={status} />
+                <Chat key={kb.id} kb={kb} status={status} />
               )}
             </Suspense>
           </PageBoundary>

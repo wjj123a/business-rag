@@ -2,7 +2,13 @@
 // @vitest-environment-options {"url":"https://example.invalid/"}
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
-import { navigate, useAddress, workspaceRoute } from '../src/navigation'
+import {
+  navigate,
+  useAddress,
+  workspaceRoute,
+  useWorkspaceKB,
+  rememberWorkspaceKB,
+} from '../src/navigation'
 import { readStoreRoute, safeDestination } from '../src/store/customerRoutes'
 import { client } from '../src/store/shop'
 import Store from '../src/store/Store'
@@ -64,12 +70,21 @@ it('normalizes only the original storefront login destinations', () => {
 })
 
 it('preserves merchant filters and never resolves admin routes for members', () => {
+  for (const hash of ['', '#/', '#/register']) {
+    expect(workspaceRoute(hash, true).page.path).toBe('/overview')
+    expect(workspaceRoute(hash, false).page.path).toBe('/chat')
+  }
+  expect(workspaceRoute('#/chat', true).page.path).toBe('/chat')
+  expect(workspaceRoute('#/overview?start=2026-12-01&end=2026-12-07', true)).toMatchObject({
+    page: { path: '/overview', scope: 'shop' },
+    query: 'start=2026-12-01&end=2026-12-07',
+  })
   expect(workspaceRoute('#/tickets?candidate=AB?1', true)).toMatchObject({
     page: { scope: 'shop', path: '/tickets' },
     query: 'candidate=AB?1',
   })
   expect(workspaceRoute('#/eval?tab=traces', true).query).toBe('tab=traces')
-  for (const path of ['orders', 'products', 'guide', 'tickets', 'users', 'eval']) {
+  for (const path of ['overview', 'orders', 'products', 'guide', 'tickets', 'users', 'eval']) {
     expect(workspaceRoute('#/' + path + '?id=bad', false)).toMatchObject({
       forbidden: true,
       page: { path: '/chat' },
@@ -78,6 +93,28 @@ it('preserves merchant filters and never resolves admin routes for members', () 
   }
   expect(workspaceRoute('#/library', false).forbidden).toBe(false)
   expect(workspaceRoute('#/unknown', true).missing).toBe(true)
+})
+
+it('keeps history and reload scope local to each signed-in user', () => {
+  history.replaceState({ other: 7 }, '', '/admin#/orders?order=A')
+  const owner = renderHook(() => useWorkspaceKB('owner'))
+  const member = renderHook(() => useWorkspaceKB('member'))
+  act(() => rememberWorkspaceKB('owner', 'kb-a'))
+  expect(owner.result.current).toBe('kb-a')
+  expect(member.result.current).toBe('')
+  const original = history.state
+  expect(original.other).toBe(7)
+  act(() => rememberWorkspaceKB('owner', 'kb-b', '#/orders'))
+  expect(location.hash).toBe('#/orders')
+  expect(owner.result.current).toBe('kb-b')
+  act(() => navigate('#/overview'))
+  expect(owner.result.current).toBe('kb-b')
+  act(() => {
+    history.replaceState(original, '', '#/orders?order=A')
+    window.dispatchEvent(new PopStateEvent('popstate', { state: original }))
+  })
+  expect(owner.result.current).toBe('kb-a')
+  expect(member.result.current).toBe('')
 })
 
 it('syncs explicit navigation and native history events with duplicate and cross-origin protection', () => {

@@ -151,6 +151,16 @@ const show = (query = '') =>
       <TicketAdmin shopId="s" query={query} />
     </App>,
   )
+it('opens only unclaimed tickets from the all-time overview queue', async () => {
+  tickets.push({ ...tickets[0], id: 'closed', question: '已经关闭的工单', status: 'resolved' })
+  show('status=open')
+  expect(
+    (await screen.findByRole('button', { name: /待受理工单/ })).getAttribute('aria-pressed'),
+  ).toBe('true')
+  expect(screen.queryByText('已经关闭的工单')).toBeNull()
+  expect(screen.getAllByText(tickets[0].question).length).toBeGreaterThan(0)
+})
+
 it('routes reviewed excerpts and migrated handoffs through the ticket desk', async () => {
   render(
     <App>

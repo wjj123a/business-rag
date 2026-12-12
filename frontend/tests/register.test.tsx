@@ -106,7 +106,7 @@ it('validates registration, handles duplicate names and signs in without sending
     body: { username: '商知_test', password: 'sample-password' },
   })
   expect(token()).toBe('registered')
-  expect(location.hash).toBe('#/chat')
+  expect(location.hash).toBe('#/overview')
 }, 20000)
 
 it('ignores a late merchant login response after navigating to registration', async () => {

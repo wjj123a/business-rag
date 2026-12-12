@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://example.invalid/rag/#/chat"}
 import { it, expect, vi } from 'vitest'
-import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { navigate } from '../src/navigation'
+
+// Test the frame independently from chart layout and data aggregation.
+vi.mock('../src/Overview', () => ({
+  default: ({ shopId, query }: { shopId: string; query: string }) => (
+    <div data-testid="overview">
+      {shopId}:{query}
+    </div>
+  ),
+}))
 
 it('signs in with a password, opens documents and retrieval, then signs out', async () => {
   document.body.innerHTML = '<div id="root"></div>'
@@ -48,6 +58,19 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
           kind: 'general',
           role: 'admin',
         },
+        ...(admin
+          ? [
+              {
+                id: 'kb-b',
+                name: '户外指南',
+                shop_name: '分店',
+                shop_id: 'second',
+                shop_code: 'branch',
+                kind: 'general',
+                role: 'admin',
+              },
+            ]
+          : []),
       ],
       status: {
         llm: false,
@@ -90,6 +113,11 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
     document.querySelector<HTMLAnchorElement>('a[href="#/' + hash + '"]')!
   expect(link('products')).toBeTruthy()
   expect(link('orders')).toBeTruthy()
+  expect(link('overview')).toBeTruthy()
+  const nav = within(screen.getByRole('navigation', { name: '工作台导航' }))
+  for (const label of ['店铺运营', '客服与工单', '知识中心', 'AI 运营', '系统设置']) {
+    expect(nav.getByRole('group', { name: label })).toBeTruthy()
+  }
   expect(screen.getByLabelText('前往商城').getAttribute('href')).toBe('/shop/alpine')
   fireEvent.click(link('library'))
   expect(await screen.findByText('售后政策.md', {}, { timeout: 6000 })).toBeTruthy()
@@ -105,6 +133,21 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
   expect(screen.queryByText('查看失败原因与处理建议')).toBeNull()
   fireEvent.click(link('search'))
   await waitFor(() => expect(screen.getByText('开始检索')).toBeTruthy())
+  act(() => navigate('#/'))
+  expect((await screen.findByTestId('overview')).textContent).toBe('shop:')
+  expect(location.hash).toBe('#/overview')
+  act(() => navigate('#/overview?start=2026-12-01&end=2026-12-07'))
+  expect(screen.getByTestId('overview').textContent).toContain('shop:start=2026-12-01')
+  const scope = screen.getByRole('combobox', { name: '当前店铺' })
+  fireEvent.mouseDown(scope.closest('.ant-select-selector')!)
+  fireEvent.click(await screen.findByText('分店', { selector: '.ant-select-item-option-content' }))
+  await waitFor(() => expect(screen.getByTestId('overview').textContent).toBe('second:'))
+  expect(location.hash).toBe('#/overview')
+  expect(screen.getByLabelText('前往商城').getAttribute('href')).toBe('/shop/branch')
+  fireEvent.click(screen.getByLabelText('收起侧栏'))
+  expect(nav.getByRole('link', { name: '运营概览' }).getAttribute('aria-current')).toBe('page')
+  expect(nav.queryByText('店铺运营')).toBeNull()
+  fireEvent.click(screen.getByLabelText('展开侧栏'))
   fireEvent.click(screen.getByLabelText('账户 admin'))
   fireEvent.click(await screen.findByText('退出登录'))
   expect(await screen.findByText('登录工作台')).toBeTruthy()
@@ -117,6 +160,11 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
   expect(await screen.findByText('今天想查什么？', {}, { timeout: 6000 })).toBeTruthy()
   expect(link('products')).toBeNull()
   expect(link('orders')).toBeNull()
+  expect(link('overview')).toBeNull()
+  expect(link('tickets')).toBeNull()
+  expect(link('eval')).toBeNull()
+  expect(link('users')).toBeNull()
+  expect(screen.getByLabelText('前往商城').getAttribute('href')).toBe('/shop/alpine')
   expect(requests.some((request) => request.includes('/api/merchant/'))).toBe(false)
   fireEvent.click(screen.getByLabelText('账户 member'))
   fireEvent.click(await screen.findByText('退出登录'))

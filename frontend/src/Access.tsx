@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Alert, App, Button, Form, Input } from 'antd'
 import { ArrowLeftOutlined, LockOutlined, UserOutlined } from '@ant-design/icons'
 import { api, messageOf, publicAsset, saveToken, type User } from './api'
-import { navigate, useAddress } from './navigation'
+import { navigate, useAddress, workspaceHome } from './navigation'
 
 type Credentials = { username: string; password: string; confirm?: string }
 
@@ -34,7 +34,7 @@ export default function Access({ enter, reason }: { enter: (user: User) => void;
       if (submittedAt !== location.href) return
       saveToken(result.token)
       if (register) {
-        navigate('#/chat', true)
+        navigate('#' + workspaceHome(result.user.is_admin).path, true)
         message.success('店铺已创建。到「商品与库存」查看商城，或到「知识库管理」查看示例文档。', 5)
       }
       enter(result.user)
@@ -145,10 +145,7 @@ export default function Access({ enter, reason }: { enter: (user: User) => void;
           </Form>
           <div className="access-switch">
             {register ? '已有账号？' : '还没有账号？'}
-            <a
-              href={pending ? undefined : register ? '#/chat' : '#/register'}
-              aria-disabled={pending}
-            >
+            <a href={pending ? undefined : register ? '#/' : '#/register'} aria-disabled={pending}>
               {register ? '返回登录' : '立即注册'}
             </a>
             <div>

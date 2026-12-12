@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
   App,
@@ -10,266 +10,52 @@ import {
   Popconfirm,
   Select,
   Space,
-  Switch,
   Tag,
   Timeline,
   Typography,
 } from 'antd'
 import {
   AppstoreOutlined,
+  ArrowLeftOutlined,
   CopyOutlined,
+  DollarOutlined,
+  EnvironmentOutlined,
   ExportOutlined,
   InboxOutlined,
+  ProfileOutlined,
   ReloadOutlined,
+  RollbackOutlined,
   SearchOutlined,
   ShoppingOutlined,
   TagsOutlined,
   TruckOutlined,
 } from '@ant-design/icons'
-import { api, formatTime, messageOf } from './api'
+import { api, messageOf } from './api'
 import { Loading } from './Loading'
-import './merchant.css'
 import { storefrontPath } from './site'
-import { saleNames, type Sale } from './ticketTypes'
-
-type Shop = { code: string; name: string }
-type Variant = {
-  id: string
-  sku: string
-  label: string
-  price: number
-  stock: number
-}
-type Product = {
-  id: string
-  code: string
-  name: string
-  description: string
-  image: string
-  category: string
-  active: boolean
-  variants: Variant[]
-}
-const states = {
-  pending: ['待付款', 'default'],
-  paid: ['待发货', 'orange'],
-  shipped: ['已发货', 'blue'],
-  completed: ['已完成', 'green'],
-  cancelled: ['已取消', 'default'],
-  refunded: ['已退款', 'default'],
-} as const
-type OrderState = keyof typeof states
-type Order = {
-  id: string
-  after_sale?: Sale | null
-  status: OrderState
-  created_at: string
-  subtotal: number
-  discount: number
-  total: number
-  recipient: string
-  address: string
-  items: {
-    name: string
-    sku: string
-    label: string
-    image: string
-    price: number
-    quantity: number
-  }[]
-  events: { status: OrderState; created_at: string; note: string }[]
-}
-const currency = new Intl.NumberFormat('zh-CN', {
-  style: 'currency',
-  currency: 'CNY',
-})
-const money = (cents: number) => currency.format(cents / 100)
-const matches = (q: string, values: string[]) =>
-  values.some((v) => v.toLowerCase().includes(q.trim().toLowerCase()))
-const stock = (product: Product) => product.variants.reduce((n, v) => n + v.stock, 0)
-const priceRange = (product: Product) => {
-  const prices = product.variants.map((v) => v.price)
-  if (!prices.length) return '—'
-  const low = Math.min(...prices),
-    high = Math.max(...prices)
-  return low === high ? money(low) : money(low) + ' – ' + money(high)
-}
-
-type Draft = ReturnType<typeof editProduct>
-function editProduct(p: Product) {
-  return {
-    name: p.name,
-    description: p.description,
-    active: p.active,
-    variants: p.variants.map((v) => ({
-      price: (v.price / 100).toFixed(2),
-      stock: String(v.stock),
-    })),
-  }
-}
-
-// Only submit changed fields. A price edit must never replace stock deducted by checkout.
-export function productChanges(p: Product, d: Draft) {
-  const name = d.name.trim(),
-    description = d.description.trim()
-  if (!name || !description) throw new Error('请填写商品名称和介绍。')
-  const variants = p.variants.flatMap((v, i) => {
-    const item = d.variants[i]
-    const price = Math.round(Number(item.price) * 100),
-      count = Number(item.stock)
-    if (!/^\d+(\.\d{1,2})?$/.test(item.price) || price < 1 || price > 100000000)
-      throw new Error(v.label + ' 的单价须在 0.01 至 1,000,000 元之间，最多两位小数。')
-    if (!/^\d+$/.test(item.stock) || count > 1000000)
-      throw new Error(v.label + ' 的库存须为 0 至 1,000,000 的整数。')
-    if (price === v.price && count === v.stock) return []
-    return [
-      {
-        id: v.id,
-        ...(price !== v.price && { price }),
-        ...(count !== v.stock && { stock: count, expected_stock: v.stock }),
-      },
-    ]
-  })
-  return {
-    ...(name !== p.name && { name }),
-    ...(description !== p.description && { description }),
-    ...(d.active !== p.active && { active: d.active }),
-    ...(variants.length > 0 && { variants }),
-  }
-}
-
-function ProductEditor({
-  product,
-  save,
-  close,
-}: {
-  product: Product
-  save: (changes: ReturnType<typeof productChanges>) => Promise<void>
-  close: () => void
-}) {
-  const [draft, setDraft] = useState(() => editProduct(product))
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const update = (index: number, key: 'price' | 'stock', value: string) =>
-    setDraft((prev) => ({
-      ...prev,
-      variants: prev.variants.map((v, i) => (i === index ? { ...v, [key]: value } : v)),
-    }))
-  async function submit() {
-    if (pending) return
-    setPending(true)
-    setError('')
-    try {
-      const changes = productChanges(product, draft)
-      if (Object.keys(changes).length) await save(changes)
-      close()
-    } catch (e) {
-      setError(messageOf(e))
-    } finally {
-      setPending(false)
-    }
-  }
-  return (
-    <Drawer
-      title="编辑商品与库存"
-      open
-      width="min(640px, 100vw)"
-      onClose={() => {
-        if (!pending) close()
-      }}
-      closable={!pending}
-      footer={
-        <div className="mc-footer">
-          {error && (
-            <Alert
-              type="error"
-              showIcon
-              message={error}
-              description="若库存已变化，请关闭编辑并刷新列表，再按最新库存调整。"
-            />
-          )}
-          <Space>
-            <Button disabled={pending} onClick={close}>
-              取消
-            </Button>
-            <Button type="primary" loading={pending} onClick={submit}>
-              保存修改
-            </Button>
-          </Space>
-        </div>
-      }
-    >
-      <div className="mc-edit">
-        <div className="mc-line">
-          <img src={product.image} alt="" />
-          <div>
-            <strong>{product.code}</strong>
-            <small>{product.category}</small>
-          </div>
-        </div>
-        <label>
-          商品名称
-          <Input
-            maxLength={100}
-            value={draft.name}
-            disabled={pending}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          />
-        </label>
-        <label>
-          商品介绍
-          <Input.TextArea
-            rows={4}
-            maxLength={2000}
-            value={draft.description}
-            disabled={pending}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-          />
-        </label>
-        <div className="mc-between">
-          <div>
-            商城上架<small>下架后无法购买，已提交的订单仍可处理。</small>
-          </div>
-          <Switch
-            aria-label="商城上架"
-            checked={draft.active}
-            disabled={pending}
-            onChange={(active) => setDraft({ ...draft, active })}
-          />
-        </div>
-        <strong>规格与库存</strong>
-        {product.variants.map((v, i) => (
-          <div key={v.id} className="mc-variant">
-            <div>
-              <strong>{v.label}</strong>
-              <small>{v.sku}</small>
-            </div>
-            <label>
-              单价（元）
-              <Input
-                aria-label={v.sku + ' 单价'}
-                inputMode="decimal"
-                disabled={pending}
-                value={draft.variants[i].price}
-                onChange={(e) => update(i, 'price', e.target.value)}
-              />
-            </label>
-            <label>
-              可售库存
-              <Input
-                aria-label={v.sku + ' 库存'}
-                inputMode="numeric"
-                disabled={pending}
-                value={draft.variants[i].stock}
-                onChange={(e) => update(i, 'stock', e.target.value)}
-              />
-            </label>
-          </div>
-        ))}
-      </div>
-    </Drawer>
-  )
-}
+import { saleNames } from './ticketTypes'
+import { navigate, splitHash, useAddress } from './navigation'
+import {
+  type Product,
+  type Order,
+  type OrderState,
+  type Shop,
+  stock,
+  money,
+  priceRange,
+  matches,
+  merchantDay,
+  merchantTime,
+  isSale,
+  states,
+  orderMatch,
+  productMatch,
+  listFilters,
+  listAddress,
+} from './MerchantData'
+import { ProductEditor } from './MerchantEditor'
+import './merchant.css'
+export { productChanges } from './MerchantData'
 
 function OrderTag({ status }: { status: OrderState }) {
   return <Tag color={states[status][1]}>{states[status][0]}</Tag>
@@ -279,15 +65,24 @@ function OrderDetail({
   order,
   ship,
   close,
+  busy,
+  refresh,
+  failed,
 }: {
   order: Order
   ship: () => Promise<void>
   close: () => void
+  busy: boolean
+  refresh: () => void
+  failed: string
 }) {
+  const locked = useRef(false)
+  const statusLine = useRef<HTMLDivElement>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   async function send() {
-    if (pending) return
+    if (locked.current || busy || failed || order.status !== 'paid') return
+    locked.current = true
     setPending(true)
     setError('')
     try {
@@ -295,12 +90,30 @@ function OrderDetail({
     } catch (e) {
       setError(messageOf(e))
     } finally {
+      locked.current = false
       setPending(false)
+      // The confirmation lives outside the drawer and its trigger disappears on success.
+      statusLine.current?.focus()
     }
   }
   return (
     <Drawer
       title="订单详情"
+      rootClassName="mc-drawer"
+      extra={
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          onClick={() => {
+            setError('')
+            refresh()
+          }}
+          loading={busy}
+          disabled={pending}
+        >
+          刷新状态
+        </Button>
+      }
       width="min(580px, 100vw)"
       open
       onClose={() => {
@@ -310,36 +123,48 @@ function OrderDetail({
       footer={
         order.status === 'paid' && (
           <div className="mc-footer">
-            {error && (
-              <Alert
-                type="error"
-                showIcon
-                message={error}
-                description="可重试发货，或关闭详情并刷新订单状态。"
-              />
-            )}
-            <Popconfirm
-              title="确认模拟发货？"
-              description="顾客将看到发货记录，无需寄送实物。"
-              onConfirm={send}
-              okText="确认发货"
-              cancelText="取消"
-            >
-              <Button type="primary" loading={pending}>
-                模拟发货
-              </Button>
-            </Popconfirm>
+            <div className="mc-between">
+              <small>核对商品与收货信息后发货</small>
+              <Popconfirm
+                title="确认模拟发货？"
+                styles={{ root: { maxWidth: 'min(336px, calc(100vw - 24px))' } }}
+                description={
+                  <>
+                    订单尾号 {order.id.slice(-8)} · 共{' '}
+                    {order.items.reduce((n, item) => n + item.quantity, 0)} 件 ·{' '}
+                    {money(order.total)}。确认后顾客可查看模拟物流，无需寄送实物。
+                  </>
+                }
+                onConfirm={send}
+                okText="确认发货"
+                cancelText="取消"
+              >
+                <Button type="primary" disabled={busy || !!failed || !!error} loading={pending}>
+                  模拟发货
+                </Button>
+              </Popconfirm>
+            </div>
           </div>
         )
       }
     >
       <div className="mc-order">
-        <div className="mc-between">
+        {(failed || error) && (
+          <Alert
+            type="error"
+            showIcon
+            message={failed || error}
+            description="请刷新状态并核对结果，避免重复发货。"
+          />
+        )}
+        <div className="mc-between" tabIndex={-1} ref={statusLine}>
           <OrderTag status={order.status} />
-          <small>{formatTime(order.created_at)}</small>
+          <small>{merchantTime(order.created_at)}</small>
         </div>
         <Typography.Text copyable>{order.id}</Typography.Text>
-        <h3>模拟收货信息</h3>
+        <h3>
+          <EnvironmentOutlined /> 模拟收货信息
+        </h3>
         <p>
           {order.recipient} · {order.address}
         </p>
@@ -358,7 +183,9 @@ function OrderDetail({
             }
           />
         )}
-        <h3>订单商品</h3>
+        <h3>
+          <ShoppingOutlined /> 订单商品
+        </h3>
         {order.items.map((item) => (
           <div key={item.sku} className="mc-line">
             <img src={item.image} alt="" />
@@ -389,14 +216,16 @@ function OrderDetail({
             </dd>
           </div>
         </dl>
-        <h3>订单与模拟物流</h3>
+        <h3>
+          <TruckOutlined /> 订单与模拟物流
+        </h3>
         <Timeline
           items={order.events.map((event) => ({
             color: event.status === 'cancelled' || event.status === 'refunded' ? 'gray' : 'green',
             children: (
               <>
                 <strong>{states[event.status][0]}</strong>
-                <small>{formatTime(event.created_at)}</small>
+                <small>{merchantTime(event.created_at)}</small>
                 <p>{event.note}</p>
               </>
             ),
@@ -419,54 +248,54 @@ function Line({ image, title, note }: { image: string; title: string; note: stri
   )
 }
 
-// The overview covers the whole shop. State filters below reflect the current search.
-function ShopOverview({
-  orders,
-  sales,
-  goods,
-}: {
-  orders: boolean
-  sales: Order[]
-  goods: Product[]
-}) {
-  const queued = sales.filter((order) => order.status === 'paid')
+function Results({ orders, sales, goods }: { orders: boolean; sales: Order[]; goods: Product[] }) {
   const variants = goods.filter((p) => p.active).flatMap((p) => p.variants)
+  const paid = sales.filter(isSale)
+  const refunded = sales.filter((o) => o.status === 'refunded')
+  const total = (rows: Order[]) => money(rows.reduce((sum, row) => sum + row.total, 0))
   const stats = orders
     ? [
         {
-          title: '待发商品',
-          amount: queued.reduce(
-            (total, order) => total + order.items.reduce((n, i) => n + i.quantity, 0),
-            0,
-          ),
-          unit: '件',
-          icon: TruckOutlined,
-        },
-        { title: '待发订单', amount: queued.length, unit: '单', icon: InboxOutlined },
-        {
-          title: '运输中',
-          amount: sales.filter((o) => o.status === 'shipped').length,
+          title: '订单数',
+          amount: sales.length.toLocaleString('zh-CN'),
           unit: '单',
-          icon: ShoppingOutlined,
+          icon: ProfileOutlined,
+        },
+        {
+          title: '实收销售额',
+          amount: total(paid),
+          unit: paid.length + ' 单',
+          icon: DollarOutlined,
+        },
+        {
+          title: '已退金额',
+          amount: total(refunded),
+          unit: refunded.length + ' 单',
+          icon: RollbackOutlined,
         },
       ]
     : [
         {
+          title: '商品数',
+          amount: goods.length.toLocaleString('zh-CN'),
+          unit: '款',
+          icon: AppstoreOutlined,
+        },
+        {
           title: '可售库存',
-          amount: variants.reduce((total, v) => total + v.stock, 0),
+          amount: variants.reduce((sum, row) => sum + row.stock, 0).toLocaleString('zh-CN'),
           unit: '件',
           icon: InboxOutlined,
         },
-        { title: '上架规格', amount: variants.length, unit: '个', icon: AppstoreOutlined },
         {
           title: '缺货规格',
-          amount: variants.filter((v) => v.stock === 0).length,
+          amount: variants.filter((v) => v.stock === 0).length.toLocaleString('zh-CN'),
           unit: '个',
           icon: TagsOutlined,
         },
       ]
   return (
-    <dl className="mc-overview" aria-label={orders ? '全店发货概览' : '全店库存概览'}>
+    <dl className="mc-overview" aria-label="筛选结果汇总">
       {stats.map(({ title, amount, unit, icon: Icon }) => (
         <div key={title}>
           <dt>
@@ -474,7 +303,8 @@ function ShopOverview({
             {title}
           </dt>
           <dd>
-            {amount.toLocaleString('zh-CN')} <span>{unit}</span>
+            {amount}
+            <span>{unit}</span>
           </dd>
         </div>
       ))}
@@ -482,60 +312,77 @@ function ShopOverview({
   )
 }
 
+type Props = { shopId: string; orders: boolean; query?: string; userId?: string }
 const perPage = 12
-export default function Merchant({ shopId, orders }: { shopId: string; orders: boolean }) {
+export default function Merchant(props: Props) {
+  return (
+    <MerchantList key={JSON.stringify([props.userId, props.shopId, props.orders])} {...props} />
+  )
+}
+
+function MerchantList({ shopId, orders, query, userId }: Props) {
   const { message } = App.useApp()
   const base = 'merchant/' + encodeURIComponent(shopId)
   const scope = base + (orders ? '/orders' : '/products')
-  const [loaded, setLoaded] = useState<{ shop: Shop; scope: string }>()
-  const shop = loaded?.scope === scope ? loaded.shop : undefined
+  const [shop, setShop] = useState<Shop>()
   const [goods, setGoods] = useState<Product[]>([])
   const [sales, setSales] = useState<Order[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [rev, setRev] = useState(0)
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState('')
-  const [category, setCategory] = useState('')
-  const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState('')
+  const address = useAddress()
+  const route = splitHash(address.hash)
+  const raw = query ?? (route.path === (orders ? '/orders' : '/products') ? route.query : '')
+  const { q, status, category, selected, page, start, end, invalid, overview } = listFilters(
+    raw,
+    orders,
+  )
+  const idKey = orders ? 'order' : 'product'
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const mounted = useRef(false)
+  const detailLink = useRef('')
+  const refresh = () => setRev((v) => v + 1)
+  const updated = useRef(0)
   useEffect(() => {
-    const abort = new AbortController()
-    const get = <T,>(path: string) => api<T>(path, 'GET', undefined, abort.signal)
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    const revision = updated.current
+    const get = <T,>(path: string) => api<T>(path, 'GET', undefined, ctrl.signal)
     setBusy(true)
     setError('')
     Promise.all([
       get<Shop>(base),
       orders
         ? get<Order[]>(scope).then((sales) => ({ sales, goods: [] }))
-        : get<Product[]>(scope).then((goods) => ({
-            goods,
-            sales: [],
-          })),
+        : get<Product[]>(scope).then((goods) => ({ goods, sales: [] })),
     ])
       .then(([s, rows]) => {
-        if (abort.signal.aborted) return
-        setLoaded({ shop: s, scope })
+        if (ctrl.signal.aborted || revision !== updated.current) return
+        if (!s || !Array.isArray(rows.goods) || !Array.isArray(rows.sales))
+          throw new Error('店铺数据不完整，请稍后重试。')
+        setShop(s)
         setSales(rows.sales)
         setGoods(rows.goods)
       })
       .catch((e) => {
-        if (!abort.signal.aborted) setError(messageOf(e))
+        if (!ctrl.signal.aborted) setError(messageOf(e))
       })
       .finally(() => {
-        if (!abort.signal.aborted) setBusy(false)
+        if (!ctrl.signal.aborted) setBusy(false)
       })
-    return () => abort.abort()
-  }, [base, orders, rev, scope])
-  const refresh = () => setRev((v) => v + 1)
+    return () => ctrl.abort()
+  }, [base, orders, scope, rev])
   useEffect(() => {
-    if (!orders || selected || busy) return
-    // A merchant may have just placed a test order in a separate storefront tab.
-    // Keep open shipment confirmations intact.
-    const onFocus = () => setRev((v) => v + 1)
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [orders, selected, busy])
+    if (!orders || busy || sales.some((row) => row.id === selected)) return
+    // Avoid refreshing underneath an active shipment confirmation.
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [orders, selected, busy, sales])
   const link = storefrontPath(shop?.code)
   const categories = Array.from(new Set(goods.map((p) => p.category)))
   const searched = goods.filter(
@@ -543,42 +390,74 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
       (!category || category === p.category) &&
       matches(q, [p.name, p.code, ...p.variants.flatMap((v) => [v.label, v.sku])]),
   )
-  const found = sales.filter((o) =>
-    matches(q, [o.id, o.recipient, ...o.items.flatMap((i) => [i.name, i.sku])]),
-  )
-  const visible = (p: Product, key: string) =>
-    key === 'sold'
-      ? p.active && stock(p) === 0
-      : key === 'active'
-        ? p.active && stock(p) > 0
-        : key === 'hidden'
-          ? !p.active
-          : true
-  const products = searched.filter((p) => visible(p, filter))
-  const ordersList = found.filter((o) => !filter || o.status === filter)
+  const found = sales.filter((o) => {
+    const day = merchantDay(o.created_at)
+    return (
+      (!start || day >= start) &&
+      (!end || day <= end) &&
+      matches(q, [
+        o.id,
+        o.recipient,
+        ...o.items.flatMap((item) => [item.name, item.label, item.sku]),
+      ])
+    )
+  })
+  const products = searched.filter((p) => productMatch(p, status))
+  const ordersList = found.filter((o) => orderMatch(o, status))
   const count = orders ? ordersList.length : products.length
-  const current = Math.max(1, Math.min(page, Math.ceil(count / perPage)))
-  const start = (current - 1) * perPage
+  const target = selected
+    ? (orders ? ordersList : products).findIndex((row) => row.id === selected)
+    : -1
+  const current =
+    target >= 0
+      ? Math.floor(target / perPage) + 1
+      : Math.max(1, Math.min(page, Math.ceil(count / perPage)))
+  const offset = (current - 1) * perPage
   const edit = shop && goods.find((p) => p.id === selected)
   const detail = shop && sales.find((o) => o.id === selected)
   const tabs = orders
-    ? [['', '全部'], ...Object.entries(states).map(([key, [label]]) => [key, label])]
+    ? [
+        ['', '全部'],
+        ['sales', '已实收'],
+        ...Object.entries(states).map(([key, [label]]) => [key, label]),
+      ]
     : [
         ['', '全部'],
         ['active', '在售'],
-        ['hidden', '已下架'],
         ['sold', '已售罄'],
+        ['hidden', '已下架'],
       ]
+  const filtered = !!(status || q || start || end || category)
+  function filter(patch: Record<string, string>, replace = false) {
+    navigate(listAddress(orders, raw, { [idKey]: '', page: 1, ...patch }), replace)
+  }
+  function openRow(id: string) {
+    const to = listAddress(orders, raw, { [idKey]: id })
+    detailLink.current = to
+    navigate(to)
+  }
+  function closeRow() {
+    if (!mounted.current || splitHash(location.hash).path !== (orders ? '/orders' : '/products'))
+      return
+    const active = new URLSearchParams(splitHash(location.hash).query).get(idKey)
+    if (active !== selected) return
+    if (detailLink.current && detailLink.current === location.hash) history.back()
+    else navigate(listAddress(orders, raw, { [idKey]: '', page: current }), true)
+    detailLink.current = ''
+  }
+  function changePage(next: number) {
+    navigate(listAddress(orders, raw, { [idKey]: '', page: next }))
+    rowsRef.current?.scrollIntoView?.({ block: 'start' })
+  }
+  const clear = () => navigate(orders ? '#/orders' : '#/products')
   return (
-    <section className="page mc">
+    <section className="page mc" data-orders={orders}>
       <div className="page-head">
         <div>
+          <a className="mc-crumb" href={overview}>
+            <ArrowLeftOutlined /> 运营概览
+          </a>
           <h1>{orders ? '订单管理' : '商品与库存'}</h1>
-          <p>
-            {orders
-              ? '查看本店模拟订单，核对收货信息并处理发货。'
-              : '按规格维护售价和库存。保存后，商城会同步显示最新信息。'}
-          </p>
         </div>
         {link && (
           <Space wrap>
@@ -607,23 +486,46 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
           </Space>
         )}
       </div>
-      {!error && shop && (orders ? sales.length > 0 : goods.length > 0) && (
-        <ShopOverview orders={orders} sales={sales} goods={goods} />
+
+      {shop && !error && !invalid && (
+        <Results orders={orders} sales={ordersList} goods={products} />
       )}
-      <div className="panel">
+      <div ref={rowsRef} className="panel">
         <div className="mc-controls">
           <Input
             allowClear
             prefix={<SearchOutlined />}
             aria-label={orders ? '搜索订单' : '搜索商品'}
             placeholder={orders ? '订单号、收件人、商品或 SKU' : '商品名称、货号、规格或 SKU'}
+            maxLength={100}
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value)
-              setPage(1)
-            }}
+            onChange={(e) => filter({ q: e.target.value }, true)}
           />
-          {!orders && (
+          {orders ? (
+            <div className="mc-dates" role="group" aria-label="按北京时间筛选下单日期">
+              <label>
+                <input
+                  type="date"
+                  aria-label="下单开始日期"
+                  value={start}
+                  max={end || undefined}
+                  onChange={(e) => filter({ start: e.target.value })}
+                />
+                {!start && <span aria-hidden>开始日期</span>}
+              </label>
+              <span>至</span>
+              <label>
+                <input
+                  type="date"
+                  aria-label="下单结束日期"
+                  value={end}
+                  min={start || undefined}
+                  onChange={(e) => filter({ end: e.target.value })}
+                />
+                {!end && <span aria-hidden>结束日期</span>}
+              </label>
+            </div>
+          ) : (
             <Select
               aria-label="商品分类"
               value={category}
@@ -631,15 +533,19 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 { value: '', label: '全部分类' },
                 ...categories.map((value) => ({ value, label: value })),
               ]}
-              onChange={(value) => {
-                setCategory(value)
-                setPage(1)
-              }}
+              onChange={(value) => filter({ category: value })}
             />
           )}
-          <Button icon={<ReloadOutlined />} loading={busy} onClick={refresh}>
-            刷新
-          </Button>
+          <Space className="mc-actions">
+            {filtered && (
+              <Button type="text" onClick={clear}>
+                重置
+              </Button>
+            )}
+            <Button aria-label="刷新" icon={<ReloadOutlined />} loading={busy} onClick={refresh}>
+              <span className="mc-refresh-label">刷新</span>
+            </Button>
+          </Space>
         </div>
         {error ? (
           <Alert
@@ -651,6 +557,13 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
           />
         ) : !shop ? (
           <Loading variant="table" label={orders ? '正在加载订单…' : '正在加载商品与库存…'} />
+        ) : invalid ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={invalid}
+            action={<Button onClick={clear}>清除筛选</Button>}
+          />
         ) : (
           <>
             <div className="mc-tabs" role="group" aria-label="按状态筛选">
@@ -658,21 +571,44 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 <button
                   key={key}
                   type="button"
-                  aria-pressed={filter === key}
-                  onClick={() => {
-                    setFilter(key)
-                    setPage(1)
-                  }}
+                  aria-pressed={status === key}
+                  onClick={() => filter({ status: key })}
                 >
                   {label}{' '}
                   <span>
                     {orders
-                      ? found.filter((o) => !key || o.status === key).length
-                      : searched.filter((p) => visible(p, key)).length}
+                      ? found.filter((o) => orderMatch(o, key)).length
+                      : searched.filter((p) => productMatch(p, key)).length}
                   </span>
                 </button>
               ))}
             </div>
+            <div className="mc-note">
+              <strong aria-live="polite">
+                {count
+                  ? '显示 ' +
+                    (offset + 1) +
+                    '–' +
+                    Math.min(count, offset + perPage) +
+                    ' / ' +
+                    count +
+                    ' 条'
+                  : '共 0 条'}
+              </strong>
+              <span>
+                {orders
+                  ? '按北京时间下单日筛选，实收含待发货、已发货、已完成，扣除已退款订单。'
+                  : '库存按筛选结果中的上架规格汇总。'}
+              </span>
+            </div>
+            {selected && !edit && !detail && (
+              <Alert
+                type="warning"
+                showIcon
+                message={orders ? '当前店铺未找到该订单。' : '当前店铺未找到该商品。'}
+                action={<Button onClick={closeRow}>返回列表</Button>}
+              />
+            )}
             {!count ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -681,7 +617,9 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                     ? `「${shop?.name}」还没有订单。点击「打开商城」进入本店下单，其他店铺的订单不会显示在这里。`
                     : '没有匹配的记录，请调整搜索或筛选条件。'
                 }
-              />
+              >
+                {filtered && <Button onClick={clear}>查看全部</Button>}
+              </Empty>
             ) : (
               <table
                 className="mc-table"
@@ -702,14 +640,14 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 </thead>
                 <tbody>
                   {orders
-                    ? ordersList.slice(start, start + perPage).map((o) => (
-                        <tr key={o.id}>
+                    ? ordersList.slice(offset, offset + perPage).map((o) => (
+                        <tr key={o.id} data-selected={selected === o.id}>
                           <td>
                             <Line
-                              image={o.items[0].image}
-                              title={o.items[0].name}
+                              image={o.items[0]?.image || ''}
+                              title={o.items[0]?.name || '订单商品'}
                               note={
-                                o.items[0].label +
+                                (o.items[0]?.label || '—') +
                                 ' · 共 ' +
                                 o.items.reduce((n, v) => n + v.quantity, 0) +
                                 ' 件'
@@ -717,8 +655,10 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                             />
                           </td>
                           <td data-label="订单">
-                            <span className="mc-id">{o.id}</span>
-                            <small>{formatTime(o.created_at)}</small>
+                            <span className="mc-id" title={o.id}>
+                              {o.id}
+                            </span>
+                            <small>{merchantTime(o.created_at)}</small>
                           </td>
                           <td data-label="订单金额">{money(o.total)}</td>
                           <td data-label="收件人">{o.recipient}</td>
@@ -741,15 +681,15 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                             <Button
                               type={o.status === 'paid' ? 'primary' : 'default'}
                               disabled={busy}
-                              onClick={() => setSelected(o.id)}
+                              onClick={() => openRow(o.id)}
                             >
                               {o.status === 'paid' ? '处理发货' : '查看详情'}
                             </Button>
                           </td>
                         </tr>
                       ))
-                    : products.slice(start, start + perPage).map((p) => (
-                        <tr key={p.id}>
+                    : products.slice(offset, offset + perPage).map((p) => (
+                        <tr key={p.id} data-selected={selected === p.id}>
                           <td>
                             <Line
                               image={p.image}
@@ -759,7 +699,11 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                           </td>
                           <td data-label="分类">{p.category}</td>
                           <td data-label="售价">{priceRange(p)}</td>
-                          <td data-label="可售库存">{stock(p)} 件</td>
+                          <td data-label="可售库存">
+                            <span className="mc-stock" data-zero={!stock(p)}>
+                              {stock(p)} 件
+                            </span>
+                          </td>
                           <td data-label="状态">
                             {!p.active ? (
                               <Tag>已下架</Tag>
@@ -770,7 +714,7 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                             )}
                           </td>
                           <td>
-                            <Button disabled={busy} onClick={() => setSelected(p.id)}>
+                            <Button disabled={busy} onClick={() => openRow(p.id)}>
                               编辑商品
                             </Button>
                           </td>
@@ -787,36 +731,53 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
               total={count}
               pageSize={perPage}
               showSizeChanger={false}
-              onChange={setPage}
+              onChange={changePage}
             />
           </>
         )}
       </div>
-      {edit && (
+
+      {!invalid && edit && (
         <ProductEditor
-          product={edit}
-          close={() => setSelected('')}
+          key={edit.id}
+          latest={edit}
+          cacheKey={userId ? 'merchant:draft:' + JSON.stringify([userId, shopId, edit.id]) : ''}
+          close={closeRow}
+          refresh={refresh}
+          busy={busy}
+          failed={error}
           save={async (changes) => {
-            const updated = await api<Product>(
+            const result = await api<Product>(
               base + '/products/' + encodeURIComponent(edit.id),
               'PATCH',
               changes,
             )
-            setGoods((rows) => rows.map((p) => (p.id === updated.id ? updated : p)))
+            if (result.id !== edit.id) throw new Error('商品信息不一致，请刷新核对。')
+            if (!mounted.current) return
+            updated.current++
+            setGoods((rows) => rows.map((p) => (p.id === result.id ? result : p)))
             message.success('商品已更新')
           }}
         />
       )}
-      {detail && (
+      {!invalid && detail && (
         <OrderDetail
+          key={detail.id}
           order={detail}
-          close={() => setSelected('')}
+          close={closeRow}
+          refresh={refresh}
+          busy={busy}
+          failed={error}
           ship={async () => {
-            const updated = await api<Order>(
+            const result = await api<Order>(
               base + '/orders/' + encodeURIComponent(detail.id) + '/ship',
               'POST',
             )
-            setSales((rows) => rows.map((o) => (o.id === updated.id ? updated : o)))
+            if (result.id !== detail.id || result.status !== 'shipped')
+              throw new Error('未能确认发货结果，请刷新核对。')
+            if (!mounted.current) return
+            updated.current++
+            setSales((rows) => rows.map((o) => (o.id === result.id ? result : o)))
             message.success('模拟发货成功，顾客可查看物流进度。')
           }}
         />

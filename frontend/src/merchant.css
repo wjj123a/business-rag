@@ -1,87 +1,156 @@
+.page.mc {
+  container: merchant-page / inline-size;
+}
 .mc .panel {
   container: merchant-list / inline-size;
   overflow: hidden;
   padding: 0;
+  scroll-margin-top: 14px;
 }
-
+.mc-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.mc-crumb:hover {
+  color: var(--accent-ink);
+}
 .mc-overview {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr;
-  align-items: center;
-  gap: var(--sp-4);
-  margin: 0 0 var(--sp-5);
-  padding: var(--sp-5) var(--panel-pad);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background:
-    linear-gradient(105deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 52%),
-    var(--paper);
-  box-shadow: var(--shadow);
+  grid-template-columns: 0.86fr 1.07fr 1.07fr;
+  gap: 16px;
+  margin: 0 0 18px;
   font-variant-numeric: tabular-nums;
 }
 .mc-overview > div {
   min-width: 0;
-}
-.mc-overview > div + div {
-  padding-left: clamp(20px, 3vw, 56px);
-  border-left: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  padding: 20px var(--panel-pad);
+  box-shadow: var(--shadow);
+  position: relative;
 }
 .mc-overview dt,
 .mc-controls,
 .mc-tabs,
 .mc-line,
 .mc-between,
-.mc-totals > div {
+.mc-totals > div,
+.mc-note,
+.mc-dates {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
 }
 .mc-overview dt {
-  color: var(--muted);
   font-size: 14px;
-  gap: var(--sp-2);
+  color: var(--muted);
+  gap: 10px;
 }
 .mc-overview .anticon {
+  padding: 9px;
+  border-radius: 12px;
+  font-size: 18px;
+  background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 16px;
+  position: absolute;
+  top: 18px;
+  right: var(--panel-pad);
+}
+.mc-overview > div:first-child .anticon {
+  color: color-mix(in srgb, #6695df 74%, var(--ink));
+  background: color-mix(in srgb, #6695df 12%, var(--paper));
+}
+.mc-overview > div:last-child .anticon {
+  color: color-mix(in srgb, #da9131 74%, var(--ink));
+  background: color-mix(in srgb, #da9131 12%, var(--paper));
 }
 .mc-overview dd {
+  font-size: clamp(24px, 2.2vw, 36px);
+  letter-spacing: -0.028em;
+  font-weight: 600;
+  margin: 12px 0 0;
+  line-height: 1.25;
   display: flex;
-  align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: var(--sp-2) 0 0;
-  font-size: 32px;
-  line-height: 1.08;
-  font-weight: 400;
-  letter-spacing: -0.035em;
+  align-items: baseline;
+  gap: 4px 10px;
   overflow-wrap: anywhere;
 }
-.mc-overview > div:first-child dd {
+.mc-overview > div:nth-child(2) dd {
   color: var(--accent-ink);
-  font-size: 48px;
-  margin-inline-start: -2px;
 }
 .mc-overview dd span {
-  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 400;
   color: var(--muted);
+  font-size: 13px;
   letter-spacing: normal;
 }
 .mc-controls {
   flex-wrap: wrap;
-  padding: var(--sp-5) var(--panel-pad) var(--sp-4);
+  padding: var(--sp-5) var(--panel-pad) 16px;
 }
 .mc-controls .ant-input-affix-wrapper {
-  width: min(46%, 40rem);
+  flex: 1 1 215px;
+  min-width: 0;
+  max-width: 540px;
 }
 .mc-controls .ant-select {
-  min-width: 152px;
+  max-width: 220px;
+  min-width: 158px;
 }
-.mc-controls .ant-btn {
+.mc-actions {
   margin-left: auto;
 }
+.mc-dates {
+  color: var(--muted);
+  font-size: 13px;
+  gap: 8px;
+  min-width: 0;
+}
+.mc-dates label {
+  min-width: 0;
+  width: 144px;
+  position: relative;
+}
+.mc-dates label span {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+  display: none;
+}
+@supports selector(input::-webkit-datetime-edit) {
+  .mc-dates label:has(span):not(:focus-within) input::-webkit-datetime-edit {
+    opacity: 0;
+  }
+  .mc-dates label:not(:focus-within) span {
+    display: block;
+  }
+}
+.mc-dates input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font: inherit;
+  min-height: var(--tap-target);
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--muted) 22%, var(--paper));
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.mc-dates input:hover {
+  border-color: var(--accent-ink);
+}
 .mc-tabs {
-  padding: 0 var(--panel-pad) var(--sp-4);
+  padding: 0 var(--panel-pad);
   flex-wrap: wrap;
   gap: var(--sp-1);
 }
@@ -89,9 +158,9 @@
   color: var(--muted);
   background: transparent;
   border: 0;
-  border-radius: 99px;
   padding: 8px 12px;
   line-height: 1.5;
+  border-radius: 12px;
   transition:
     background-color 0.2s,
     color 0.2s;
@@ -101,13 +170,33 @@
 }
 .mc-tabs button[aria-pressed='true'] {
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--accent-soft);
   font-weight: 600;
 }
 .mc-tabs span {
   font-size: 12px;
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
+}
+.mc-note {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 16px var(--panel-pad) 14px;
+  line-height: 1.7;
+}
+.mc-note strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.mc-table tr[data-selected='true'] td {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.mc-stock[data-zero='true'] {
+  color: color-mix(in srgb, #e5862b 70%, var(--ink));
+  font-weight: 600;
 }
 .mc-table {
   width: 100%;
@@ -119,7 +208,7 @@
 .mc-table th,
 .mc-table td {
   text-align: left;
-  padding: var(--sp-4) var(--sp-3);
+  padding: 14px var(--sp-3);
   vertical-align: middle;
 }
 .mc-table tr + tr td {
@@ -151,8 +240,8 @@
   margin: 0;
 }
 .mc-line img {
-  width: 64px;
-  height: 64px;
+  width: 55px;
+  height: 55px;
   object-fit: cover;
   border-radius: var(--radius-control);
   background: var(--tint);
@@ -177,6 +266,12 @@
 .mc-id {
   font-size: 13px;
   user-select: all;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
 }
 .mc-pagination {
   justify-content: flex-end;
@@ -316,47 +411,195 @@
     margin-bottom: 4px;
   }
 }
-@container merchant-list (max-width: 600px) {
-  .mc-controls .ant-input-affix-wrapper {
+.mc-order h3 .anticon {
+  font-size: 16px;
+  color: var(--accent-ink);
+  margin-right: 4px;
+}
+.mc-order .ant-alert + .mc-between {
+  margin-top: 16px;
+}
+.mc-order .ant-typography {
+  overflow-wrap: anywhere;
+}
+.mc-footer > .mc-between {
+  flex-wrap: wrap;
+}
+.mc-footer > .mc-between small {
+  line-height: 1.65;
+}
+.mc-footer > .mc-between > :is(.ant-btn, .ant-space) {
+  margin-left: auto;
+}
+.mc-footer > .mc-between .ant-space {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.mc-drawer .ant-drawer-footer {
+  overflow: auto;
+  max-height: 45dvh;
+}
+.mc-edit .ant-alert button {
+  margin-block: 4px;
+}
+.mc-edit .ant-alert-description {
+  overflow-wrap: anywhere;
+}
+.mc-edit .ant-alert-description p {
+  margin-block: 6px;
+}
+.mc-drawer .ant-alert-action {
+  margin-inline-start: 8px;
+}
+.mc-drawer .ant-alert {
+  padding: 14px;
+}
+@container merchant-page (max-width:740px) {
+  .mc-overview {
+    gap: 10px;
+  }
+  .mc-overview > div {
+    padding: 14px;
+  }
+  .mc-overview .anticon {
+    display: none;
+  }
+  .mc-overview dd {
+    font-size: 22px;
+    margin-top: 8px;
+    gap: 4px 6px;
+  }
+}
+@container merchant-page (max-width:560px) {
+  .mc-overview {
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    padding: 16px 12px;
+    margin-bottom: 12px;
+    gap: 0;
+    grid-template-columns: 0.78fr 1.11fr 1.11fr;
+  }
+  .mc-overview > div {
+    padding: 0 4px;
+    border-radius: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+  }
+  .mc-overview > div + div {
+    border-left: 1px solid var(--line);
+    padding-left: 10px;
+  }
+  .mc-overview dt,
+  .mc-overview dd span {
+    font-size: 12px;
+  }
+  .mc-overview dd {
+    font-size: clamp(15px, 4.8vw, 22px);
+    letter-spacing: -0.035em;
+    gap: 4px;
+  }
+  .mc[data-orders='true'] .mc-overview > div:not(:first-child) dd span {
     width: 100%;
   }
-  .mc-controls:not(:has(.ant-select)) .ant-input-affix-wrapper {
-    min-width: 0;
+  .mc .page-head .ant-btn {
+    padding-inline: 10px;
+  }
+}
+@container merchant-list (max-width:780px) {
+  .mc-controls {
+    gap: 10px;
+  }
+  .mc-controls .ant-input-affix-wrapper {
+    max-width: none;
+  }
+  .mc-dates {
+    order: 3;
+    width: 100%;
+  }
+  .mc-dates label {
     flex: 1;
+  }
+  .mc-table td {
+    min-width: 0;
+  }
+}
+@container merchant-list (max-width:550px) {
+  .mc-controls .ant-input-affix-wrapper {
+    flex-basis: 100%;
   }
   .mc-controls .ant-select {
     min-width: 0;
     flex: 1;
   }
+  .mc-controls:has(.mc-dates) .ant-input-affix-wrapper {
+    flex-basis: 120px;
+  }
+  .mc-controls:has(.mc-dates) .mc-refresh-label {
+    display: none;
+  }
+  .mc-controls:has(.mc-dates) .mc-actions .ant-btn-default {
+    padding: 0;
+    width: var(--tap-target);
+  }
+  .mc-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .mc-tabs button {
-    padding: 8px;
+    padding: 4px 0;
+    font-size: 13px;
     min-height: var(--tap-target);
+  }
+  .mc-note {
+    font-size: 12px;
+    align-items: start;
+    flex-direction: column;
+    padding-block: 10px;
   }
   .mc-pagination {
     justify-content: center;
     padding-inline: 4px;
   }
 }
-@media (max-width: 660px) {
-  .mc-overview {
-    gap: 8px;
-    padding: var(--sp-4);
-    grid-template-columns: 1.25fr 1fr 1fr;
+@container merchant-list (max-width:380px) {
+  .mc-tabs span {
+    display: block;
+    margin-left: 0;
   }
-  .mc-overview > div + div {
-    padding-left: var(--sp-2);
+  .mc-tabs button {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
-  .mc-overview .anticon {
-    display: none;
+  .mc-controls .ant-select {
+    flex-basis: 108px;
   }
-  .mc-overview dt {
+  .mc-dates {
+    gap: 4px;
+  }
+  .mc-dates input {
+    padding-inline: 4px;
     font-size: 12px;
   }
-  .mc-overview dd,
-  .mc-overview > div:first-child dd {
-    font-size: clamp(20px, 5.6vw, 28px);
-    margin-inline-start: 0;
-    gap: var(--sp-1);
+  .mc-controls .ant-btn {
+    padding-inline: 9px;
+  }
+  .mc-actions .ant-space-item:first-child .ant-btn-text {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 660px) {
+  .mc-drawer .ant-alert {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  .mc-drawer .ant-alert-content {
+    min-width: 70%;
+  }
+  .mc-drawer .ant-alert-action {
+    margin-inline-start: auto;
   }
   .mc-variant {
     grid-template-columns: repeat(2, minmax(0, 1fr));
