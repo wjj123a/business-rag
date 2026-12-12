@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from heapq import nsmallest
 from pathlib import Path
+from time import perf_counter
 
 import httpx
 import jieba
@@ -111,10 +112,18 @@ def segmenter():
     return tok
 
 
-def terms(text):
+def normalized_query(text):
     text = norm(text)
     for old, new in ALIASES.items():
         text = text.replace(old, new)
+    return text
+
+
+def terms(text):
+    return _tokens(normalized_query(text))
+
+
+def _tokens(text):
     result = []
     for word in WORD.findall(text):
         if word.isascii():
@@ -419,15 +428,79 @@ def semantic(question, filters):
     )
 
 
-def recall(db, kb_id, versions, question, notes):
-    tokens = set(terms(question))
-    codes = set(CODE.findall(norm(question)))
-    lexical, vector = None, []
+def elapsed(start):
+    return round((perf_counter() - start) * 1000, 2)
+
+
+class RetrievalTrace:
+    """Per-request measurements. report() contains no query, text, IDs or provider URLs."""
+
+    def __init__(self):
+        self.vector = embeds_enabled()
+        self.rerank = bool(cfg.rerank_url and cfg.rerank_model and cfg.rerank_api_key)
+        self.stages = {
+            "rewrite": {"status": "skipped"},
+            "keyword": {"status": "skipped"},
+            "vector": {"status": "skipped" if self.vector else "off"},
+            "fusion": {"status": "skipped"},
+            "rerank": {"status": "skipped" if self.rerank else "off"},
+            "context": {"status": "skipped"},
+        }
+        self.followup_ms = 0
+        self.followup = False
+        self.elapsed_ms = 0
+        # Only available to the interactive test response. Never include input in report().
+        self.keyword_query = ""
+        self.keywords = []
+
+    def step(self, key, start, engine, status="done", **stats):
+        self.stages[key] = {"engine": engine, "status": status, "ms": elapsed(start), **stats}
+
+    def report(self):
+        return {"elapsed_ms": self.elapsed_ms, "stages": self.stages}
+
+
+def vector_recall(versions, question, codes, filters):
+    started = perf_counter()
+    warnings = []
+    try:
+        if filters:
+            ids = semantic(question, filters)
+        else:
+            ids = local_semantic(versions, question, codes, warnings)
+        status = "partial" if warnings else "done"
+    except (
+        httpx.HTTPError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OSError,
+        RuntimeError,
+        ImportError,
+    ):
+        status = "fallback"
+        warnings.append("向量检索暂不可用" if filters else "本地向量检索暂不可用")
+        ids = []
+    return (
+        ids,
+        warnings,
+        {"engine": "kNN" if filters else "本地向量", "status": status, "ms": elapsed(started)},
+    )
+
+
+def recall(db, kb_id, versions, question, notes, tokens, codes, trace):
+    lexical, vector, pending = None, [], None
+    started = perf_counter()
     if cfg.es_url:
         filters = [{"term": {"kb_id": kb_id}}, {"terms": {"version_id": list(versions)}}]
         filters.extend({"term": {"sku": code}} for code in sorted(codes))
         with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(semantic, question, filters) if embeds_enabled() else None
+            future = (
+                pool.submit(vector_recall, versions, question, codes, filters)
+                if trace.vector
+                else None
+            )
             try:
                 lexical = es_hits(
                     {
@@ -448,36 +521,22 @@ def recall(db, kb_id, versions, question, notes):
                 )
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 notes.append("搜索服务不可用，已使用本地关键词检索")
+            trace.step("keyword", started, "Elasticsearch")
             if future:
-                try:
-                    vector = future.result()
-                except (
-                    httpx.HTTPError,
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    IndexError,
-                    RuntimeError,
-                    OSError,
-                    ImportError,
-                ):
-                    notes.append("向量检索暂不可用")
-    elif embeds_enabled():
-        try:
-            vector = local_semantic(versions, question, codes, notes)
-        except (
-            httpx.HTTPError,
-            ValueError,
-            KeyError,
-            TypeError,
-            IndexError,
-            OSError,
-            RuntimeError,
-            ImportError,
-        ):
-            notes.append("本地向量检索暂不可用")
+                pending = future.result()
+    elif trace.vector:
+        pending = vector_recall(versions, question, codes, None)
+    if pending:
+        vector, warnings, trace.stages["vector"] = pending
+        notes.extend(warnings)
     if not lexical:
+        previous = trace.stages["keyword"].get("ms", 0)
+        started = perf_counter()
+        fallback = cfg.es_url and lexical is None
         lexical = local_bm25(db, versions, tokens, codes)
+        engine = "ES → 本地 BM25" if cfg.es_url else "本地 BM25"
+        trace.step("keyword", started, engine, "fallback" if fallback else "done")
+        trace.stages["keyword"]["ms"] = round(trace.stages["keyword"]["ms"] + previous, 2)
     return lexical, vector
 
 
@@ -508,19 +567,43 @@ def rerank(question, hits):
     return sorted(hits, key=lambda h: -h["rerank_score"])
 
 
-def search(db, kb_id, question, as_of=None, notes=None):
-    notes = [] if notes is None else notes
+def search(db, kb_id, question, as_of=None, notes=None, *, trace=None):
+    trace = trace or RetrievalTrace()
+    started = perf_counter()
+    try:
+        return _search(db, kb_id, question, as_of, [] if notes is None else notes, trace)
+    finally:
+        trace.elapsed_ms = round(elapsed(started) + trace.followup_ms, 2)
+
+
+def _search(db, kb_id, question, as_of, notes, trace):
+    started = perf_counter()
+    trace.keyword_query = normalized_query(question)
+    trace.keywords = list(dict.fromkeys(_tokens(trace.keyword_query)))
+    tokens = set(trace.keywords)
+    codes = set(CODE.findall(norm(question)))
+    trace.step(
+        "rewrite",
+        started,
+        "同义词与分词",
+        count=len(tokens),
+        changed=trace.followup or trace.keyword_query != question,
+    )
+    trace.stages["rewrite"]["ms"] = round(trace.stages["rewrite"]["ms"] + trace.followup_ms, 2)
     versions = visible_versions(db, kb_id, as_of)
     if not versions:
         return []
-    lexical, vector = recall(db, kb_id, versions, question, notes)
+    lexical, vector = recall(db, kb_id, versions, question, notes, tokens, codes, trace)
+    started = perf_counter()
     bm = {k: i for i, k in enumerate(lexical, 1)}
     knn = {k: i for i, k in enumerate(vector, 1)}
     combined = list(dict.fromkeys(lexical + vector))
-    if not combined:
-        return []
     # Reject stale or out-of-scope ES IDs before returning or reranking text.
-    rows = db.scalars(select(Chunk).where(Chunk.id.in_(combined), Chunk.version_id.in_(versions)))
+    rows = (
+        db.scalars(select(Chunk).where(Chunk.id.in_(combined), Chunk.version_id.in_(versions)))
+        if combined
+        else []
+    )
     hits = [
         {
             "chunk_id": c.id,
@@ -537,15 +620,26 @@ def search(db, kb_id, question, as_of=None, notes=None):
         for c in rows
     ]
     hits.sort(key=lambda h: (-h["rrf_score"], combined.index(h["chunk_id"])))
-    if hits and cfg.rerank_url and cfg.rerank_model and cfg.rerank_api_key:
+    trace.stages["keyword"]["count"] = sum(h["bm25_rank"] is not None for h in hits)
+    if trace.vector and trace.stages["vector"]["status"] != "fallback":
+        trace.stages["vector"]["count"] = sum(h["vector_rank"] is not None for h in hits)
+    trace.step("fusion", started, "RRF · k=60", count=len(hits))
+    if not hits:
+        return []
+    if trace.rerank:
+        started = perf_counter()
         try:
             hits = rerank(question, hits[:15]) + hits[15:]
+            trace.step("rerank", started, "相关性重排", count=min(15, len(hits)))
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
             notes.append("重排暂不可用，采用融合排名")
+            trace.step("rerank", started, "保留融合排名", "fallback", count=min(15, len(hits)))
+    started = perf_counter()
     seen = set()
     for hit in hits:
         signature = "".join(hit["content"].split())
         if len(seen) < CONTEXT and signature and signature not in seen:
             hit["in_context"] = True
             seen.add(signature)
+    trace.step("context", started, f"去重 · 最多 {CONTEXT} 条", count=len(seen))
     return hits

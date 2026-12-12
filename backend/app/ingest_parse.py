@@ -53,7 +53,7 @@ def split(text: str, locator: str, heading: str = "", kind: str = "text"):
         start = end - 100
 
 
-def _text(path):
+def original_text(path):
     data = path.read_bytes()
     try:
         text = data.decode("utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig")
@@ -64,6 +64,11 @@ def _text(path):
             raise ParseError("文本编码无法识别，请另存为 UTF-8。") from exc
     if "\0" in text:
         raise ParseError("该文件不是可读取的纯文本。")
+    return text
+
+
+def _text(path):
+    text = original_text(path)
     headings, buf, first = [], [], 1
     pending_heading = None
     for n, line in enumerate(text.splitlines(), 1):

@@ -10,7 +10,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +19,7 @@ from . import ingest_storage as storage
 from .auth import current_user, membership, require_kb
 from .config import settings
 from .db import get_db
-from .ingest_parse import EXTENSIONS
+from .ingest_parse import EXTENSIONS, ParseError
 from .ingest_worker import enqueue, locked, prepare_index, relay_once, worker_once
 from .models import (
     Document,
@@ -277,18 +277,34 @@ def _iso(date):
 
 @router.get("/documents")
 def documents(kb_id: str, db=Depends(get_db), user=Depends(current_user)):
+    from .rag_search import embeds_enabled
+
     require_kb(db, user, kb_id)
+    editor = _editor(db, user, kb_id)
+    # A new version may have a different filename and even a different format.
+    files = (
+        select(UploadTask.version_id, func.max(UploadTask.filename).label("name"))
+        .where(UploadTask.kb_id == kb_id, UploadTask.version_id.is_not(None))
+        .group_by(UploadTask.version_id)
+        .subquery()
+    )
     q = (
-        select(Document, DocumentVersion)
-        .join(DocumentVersion)
+        select(Document, DocumentVersion, files.c.name, IngestJob.stage, IngestJob.attempt)
+        .select_from(Document)
+        .join(DocumentVersion, Document.id == DocumentVersion.document_id)
+        .outerjoin(files, files.c.version_id == DocumentVersion.id)
+        .outerjoin(IngestJob, IngestJob.version_id == DocumentVersion.id)
         .where(Document.kb_id == kb_id, DocumentVersion.status != "deleted")
     )
-    if not _editor(db, user, kb_id):
+    if not editor:
         q = q.where(DocumentVersion.status == "published")
+    vectors = embeds_enabled()
     return [
         {
             "id": d.id,
             "title": d.title,
+            "filename": filename or d.title,
+            **({"stage": stage, "attempt": attempt, "vectors_enabled": vectors} if editor else {}),
             "version_id": v.id,
             "version_no": v.version_no,
             "status": v.status,
@@ -297,7 +313,9 @@ def documents(kb_id: str, db=Depends(get_db), user=Depends(current_user)):
             "valid_from": _iso(v.valid_from),
             "valid_to": _iso(v.valid_to),
         }
-        for d, v in db.execute(q.order_by(DocumentVersion.created_at.desc()))
+        for d, v, filename, stage, attempt in db.execute(
+            q.order_by(DocumentVersion.created_at.desc())
+        )
     ]
 
 
@@ -416,6 +434,41 @@ def preview(
         .limit(limit)
     )
     return {"items": db.execute(q).mappings().all(), "total": total}
+
+
+@router.get("/versions/{vid}/source/{chunk_no}")
+def source(vid: str, chunk_no: int, db=Depends(get_db), user=Depends(current_user)):
+    """Resolve a persisted chunk to a small part of the same authorized original."""
+    from . import ingest_source
+
+    version = _readable_version(db, user, vid, "editor")
+    ensure(version.status in ("ready", "published"), 409, "请等待文档处理完成。")
+    chunk = db.scalar(select(DocumentChunk).filter_by(version_id=vid, chunk_no=chunk_no))
+    ensure(chunk, 404, "未找到该版本的切片。")
+    table = (
+        db.scalar(select(SheetTable).filter_by(version_id=vid, id=chunk.table_id))
+        if chunk.table_id
+        else None
+    )
+    name = (
+        db.scalar(select(UploadTask.filename).where(UploadTask.version_id == vid))
+        or db.get(Document, version.document_id).title
+    )
+    key = db.get(StoredFile, version.file_id).object_key
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    ensure(ingest_source.available.acquire(timeout=2), 503, "原件预览繁忙，请稍后重试。")
+    try:
+        with storage.original(key) as path:
+            data = ingest_source.excerpt(path, Path(name).suffix.lower(), chunk.locator, table)
+    except ParseError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, "原件预览暂不可用，可重试或下载原件核对。") from exc
+    finally:
+        ingest_source.available.release()
+    if isinstance(data, bytes):
+        return Response(data, media_type="image/jpeg", headers=headers)
+    return JSONResponse(data, headers=headers)
 
 
 @router.get("/versions/{vid}/file")

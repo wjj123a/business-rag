@@ -8,6 +8,9 @@ export type UploadTask = {
   size: number
   state: 'queued' | 'hashing' | 'uploading' | 'merging' | 'done' | 'paused' | 'error'
   progress: number
+  parts?: { confirmed: number; total: number }
+  versionId?: string
+  reused?: boolean
   error?: string
 }
 type Job = {
@@ -92,7 +95,8 @@ export function useUploads(): [UploadTask[], Control] {
       },
       signal,
     )
-    if (!init.version_id) {
+    let versionId = init.version_id
+    if (!versionId) {
       const path = 'uploads/' + init.id
       const count = Math.ceil(file.size / init.part_size)
       const sent = new Set(init.uploaded)
@@ -102,7 +106,10 @@ export function useUploads(): [UploadTask[], Control] {
       const progress = () => {
         const padding = sent.has(count) ? count * init.part_size - file.size : 0
         const bytes = sent.size * init.part_size - padding
-        update({ progress: Math.min(99, Math.floor((bytes / file.size) * 100)) })
+        update({
+          progress: Math.min(99, Math.floor((bytes / file.size) * 100)),
+          parts: { confirmed: sent.size, total: count },
+        })
       }
       progress()
       let failed = false
@@ -137,9 +144,15 @@ export function useUploads(): [UploadTask[], Control] {
       const results = await Promise.allSettled([worker(), worker()])
       for (const result of results) if (result.status === 'rejected') throw result.reason
       update({ state: 'merging' })
-      await api(path + '/complete', 'POST', undefined, signal)
+      const result = await api<{ version_id: string }>(
+        path + '/complete',
+        'POST',
+        undefined,
+        signal,
+      )
+      versionId = result.version_id
     }
-    update({ state: 'done', progress: 100 })
+    update({ state: 'done', progress: 100, versionId, reused: !!init.version_id })
     job.file = undefined
   }
   return [

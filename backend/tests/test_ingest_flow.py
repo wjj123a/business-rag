@@ -305,6 +305,11 @@ def test_excel_review_preserves_source_and_reindexes(api):
     with api.factory() as s:
         c = s.scalar(select(DocumentChunk).where(DocumentChunk.locator == "区域月报!D3"))
         assert "8万元" in c.content and "销售额" in c.content
+        source = api.get(path + f"/source/{c.chunk_no}").json()
+        assert source["sheet"] == "区域月报" and source["area"] == "A1:D4"
+        assert source["merged"] == ["A1:D1"] and source["diagonal"] == {"A2": "地区\n月份"}
+        assert source["rows"][2]["cells"][3] == {"anchor": None, "value": "=4+4", "hit": True}
+        assert source["approved"]
 
 
 def test_merged_multi_header(tmp_path):
@@ -631,8 +636,50 @@ def test_scanned_page_preserves_pagination_and_editor_preview(api, monkeypatch):
             "content": "图片中的配送条款\n仅限现货",
         }
     ]
+    page = url.removesuffix("/preview") + "/source/2"
+    scan = api.get(page)
+    assert scan.headers["content-type"] == "image/jpeg"
+    assert scan.headers["cache-control"] == "private, no-store"
+    assert image.open(BytesIO(scan.content)).size == (960, 720)
+    assert len(calls) == 1
     api.app.dependency_overrides[current_user] = lambda: api.reader
+    assert api.get(page).status_code == 403
     assert api.get(url).status_code == 403
+
+
+def test_source_uses_exact_version_and_respects_review_and_withdrawal(api):
+    from docx import Document
+
+    first = upload(api, "# 规则\n退货时限\n\n换货时限".encode())
+    assert docs(api)[0]["stage"] == "parse"
+    assert api.get(first + "/source/1").status_code == 409
+    assert ingest.worker_once()
+    assert docs(api)[0]["stage"] == "index" and not docs(api)[0]["vectors_enabled"]
+    assert ingest.worker_once()
+    lines = api.get(first + "/source/1").json()["rows"]
+    assert [r["value"] for r in lines if r["hit"]] == ["退货时限"]
+    assert api.get(first + "/source/99").status_code == 404
+    word = Document()
+    word.add_paragraph("新版说明")
+    word.add_table(rows=1, cols=1).cell(0, 0).text = "地区"
+    out = BytesIO()
+    word.save(out)
+    second = upload(api, out.getvalue(), "新规则.docx", document_id=docs(api)[0]["id"])
+    process()
+    assert docs(api)[0]["filename"] == "新规则.docx"
+    assert api.get(second + "/source/1").json()["rows"][0]["value"] == "新版说明"
+    assert api.get(second + "/source/2").json()["rows"][0]["value"] == "地区"
+    assert api.post(second + "/publish").is_success
+    assert api.post(second + "/withdraw").is_success
+    assert api.get(second + "/source/1").status_code == 410
+    assert api.delete(second).is_success
+    assert api.get(second + "/source/1").status_code == 404
+    assert api.get(first + "/source/1").is_success
+    api.app.dependency_overrides[current_user] = lambda: User(
+        id="other", is_admin=True, workspace_id="other-workspace"
+    )
+    assert api.get(first + "/source/1").status_code == 403
+    assert api.get(first + "/preview").status_code == 403
 
 
 def test_pdf_password_requires_readable_copy(tmp_path):

@@ -187,5 +187,66 @@ it('reports confirmed bytes on resume and waits for the merge before displaying 
     expect(result.current[0][0]).toMatchObject({ state: 'merging', progress: 99 }),
   )
   merge.finish(Response.json({ version_id: 'v' }))
-  await waitFor(() => expect(result.current[0][0]).toMatchObject({ state: 'done', progress: 100 }))
+  await waitFor(() =>
+    expect(result.current[0][0]).toMatchObject({
+      state: 'done',
+      progress: 100,
+      versionId: 'v',
+      parts: { confirmed: 2, total: 2 },
+    }),
+  )
 })
+
+it('carries the version filename and status filters across card and table views', async () => {
+  const current = { ...versions[1], filename: '新规则.xlsx' }
+  vi.stubGlobal('fetch', async () => Response.json([versions[0], current]))
+  showLibrary('editor')
+  fireEvent.click(await screen.findByText('已发布版本'))
+  fireEvent.change(screen.getByLabelText('按文档名搜索'), { target: { value: '新规则' } })
+  fireEvent.click(screen.getByRole('button', { name: '卡片视图' }))
+  expect(screen.queryByText('已撤回')).toBeNull()
+  expect(screen.getByText('查看表格').closest('article')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '表格视图' }))
+  expect(screen.getByText('查看表格').closest('tr')).toBeTruthy()
+  expect((screen.getByLabelText('按文档名搜索') as HTMLInputElement).value).toBe('新规则')
+  expect(screen.getByText('已发布版本').closest('button')?.getAttribute('aria-pressed')).toBe(
+    'true',
+  )
+}, 15000)
+
+it('only reads the selected source and cancels stale excerpts when the selection changes', async () => {
+  const stale = pending<Response>()
+  let firstSignal: AbortSignal | undefined
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: URL, opts: RequestInit) => {
+    if (url.pathname.endsWith('/documents'))
+      return Response.json([{ ...versions[1], filename: '客服.md' }])
+    if (url.pathname.endsWith('/preview'))
+      return Response.json({
+        total: 2,
+        items: [1, 2].map((n) => ({
+          chunk_no: n,
+          locator: '第 ' + n + ' 行',
+          content: '样本内容 ' + n,
+          kind: 'text',
+        })),
+      })
+    calls.push(url.pathname)
+    if (url.pathname.endsWith('/source/1')) {
+      firstSignal = opts.signal!
+      return stale.promise
+    }
+    return Response.json({ type: 'lines', rows: [{ n: 2, hit: true, value: '最新原文' }] })
+  })
+  showLibrary('editor')
+  fireEvent.click(await screen.findByText('查看解析'))
+  await waitFor(() => expect(firstSignal).toBeDefined())
+  fireEvent.click(screen.getByText('样本内容 2'))
+  expect(await screen.findByText('最新原文')).toBeTruthy()
+  expect(firstSignal?.aborted).toBe(true)
+  await act(async () =>
+    stale.finish(Response.json({ type: 'lines', rows: [{ n: 1, hit: true, value: '旧原文' }] })),
+  )
+  expect(screen.queryByText('旧原文')).toBeNull()
+  expect(calls).toEqual(['/api/versions/v2/source/1', '/api/versions/v2/source/2'])
+}, 15000)

@@ -10,7 +10,7 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Progress,
+  Pagination,
   Select,
   Space,
   Spin,
@@ -22,6 +22,14 @@ import {
 } from 'antd'
 import {
   CloudUploadOutlined,
+  AppstoreOutlined,
+  UnorderedListOutlined,
+  ReadOutlined,
+  FolderOpenOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  ExclamationCircleOutlined,
+  AuditOutlined,
   DownloadOutlined,
   FileExcelOutlined,
   FilePdfOutlined,
@@ -39,7 +47,6 @@ import {
   formatTime,
   messageOf,
   roleNames,
-  type Doc,
   type KB,
   type Sheet,
   type Fact,
@@ -48,26 +55,9 @@ import {
 import type { Control, UploadTask } from './uploads'
 import { Members } from './People'
 import { PdfPreview } from './PdfPreview'
+import { UploadJobs, stageName, states, type Version as Doc } from './LibraryStages'
 import './library.css'
 
-const states: Record<string, [string, string]> = {
-  queued: ['排队中', 'default'],
-  processing: ['处理中', 'processing'],
-  review: ['待复核', 'orange'],
-  ready: ['待发布', 'blue'],
-  published: ['已发布', 'green'],
-  withdrawn: ['已撤回', 'default'],
-  failed: ['处理失败', 'red'],
-}
-const uploadState = {
-  queued: '等待上传',
-  hashing: '计算指纹',
-  uploading: '上传中',
-  merging: '合并校验',
-  paused: '已暂停',
-  done: '上传完成',
-  error: '上传失败',
-}
 function FileIcon({ name }: { name: string }) {
   const ext = name.split('.').pop()?.toLowerCase()
   if (ext === 'pdf') return <FilePdfOutlined className="file-pdf" />
@@ -159,6 +149,8 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
   const [tab, setTab] = useState('docs'),
     [filter, setFilter] = useState<string>(),
     [query, setQuery] = useState('')
+  const [view, setView] = useState<'list' | 'cards'>('list')
+  const [page, setPage] = useState(1)
   const [newUpload, setUpload] = useState<{ doc?: Doc }>(),
     [failureId, setFailureId] = useState<string>(),
     [previewId, setPreviewId] = useState<string>(),
@@ -267,11 +259,188 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
   const mine = uploads.filter((u) => u.kb === kb.id)
   const toDelete = admin && rows.find((d) => d.version_id === deleteId && d.status === 'withdrawn')
   const failure = rows.find((d) => d.version_id === failureId && d.status === 'failed')
-  const canPreview = (d: Doc) =>
-    edit && /\.pdf$/i.test(d.title) && ['ready', 'published'].includes(d.status)
+  const canPreview = (d: Doc) => edit && ['ready', 'published'].includes(d.status)
   const preview = rows.find((d) => d.version_id === previewId && canPreview(d))
+  const matches = (d: Doc, value: string) =>
+    [d.title, d.filename].some((s) => s?.toLowerCase().includes(value.trim().toLowerCase()))
+  const filtered = rows.filter((d) => (!filter || filter === d.status) && matches(d, query))
+  const current = Math.min(page, Math.ceil(filtered.length / 10) || 1)
+  const chooseFilter = (value?: string) => {
+    setFilter(value)
+    setPage(1)
+  }
+  const empty =
+    loading || error ? null : (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={rows.length ? '没有匹配的文档，请调整搜索词或状态' : '知识库中暂无可见文档'}
+      >
+        {rows.length > 0 && (
+          <Button
+            onClick={() => {
+              setQuery('')
+              chooseFilter()
+            }}
+          >
+            清除筛选
+          </Button>
+        )}
+      </Empty>
+    )
+  const name = (d: Doc) => (
+    <div className="doc-name">
+      <FileIcon name={d.filename || d.title} />
+      <div>
+        <b>{d.title}</b>
+        {d.filename && d.filename !== d.title && <small>原件 · {d.filename}</small>}
+        <small>
+          V{d.version_no} · {formatTime(d.created_at)}
+        </small>
+        {canPreview(d) && (
+          <Button
+            type="link"
+            size="small"
+            aria-haspopup="dialog"
+            onClick={() => setPreviewId(d.version_id)}
+          >
+            {/\.xlsx$/i.test(d.filename || d.title) ? '查看表格' : '查看解析'}
+          </Button>
+        )}
+        {d.status === 'failed' && (
+          <>
+            {d.error?.trim() && <small className="error-text">{d.error.trim()}</small>}
+            <Button
+              type="link"
+              danger
+              size="small"
+              aria-label="查看失败原因与处理建议"
+              aria-haspopup="dialog"
+              onClick={() => setFailureId(d.version_id)}
+            >
+              查看处理建议
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+  const status = (d: Doc) => (
+    <>
+      <Tag color={states[d.status]?.[1]}>{states[d.status]?.[0] || d.status}</Tag>
+      {['queued', 'processing', 'failed'].includes(d.status) && stageName(d) && (
+        <small className="kb-stage">{stageName(d)}</small>
+      )}
+      {d.error && d.status !== 'failed' && <small className="error-text">{d.error}</small>}
+    </>
+  )
+  const validity = (d: Doc) => (
+    <div className="document-validity">
+      <span className="compact-label">有效时间</span>
+      {d.valid_from || d.valid_to ? (
+        <>
+          <div>{d.valid_from ? formatTime(d.valid_from) : '不限开始时间'}</div>
+          <small>至 {d.valid_to ? formatTime(d.valid_to) : '长期有效'}</small>
+        </>
+      ) : (
+        '—'
+      )}
+    </div>
+  )
+  const actions = (d: Doc) => (
+    <Space wrap size={[16, 2]} style={{ columnGap: 'var(--action-gap, 16px)' }}>
+      {d.status === 'ready' && admin && (
+        <Button
+          type="link"
+          onClick={() => {
+            setFrom(null)
+            setTo(null)
+            setPublish(d)
+          }}
+        >
+          发布
+        </Button>
+      )}
+      {d.status === 'review' && edit && (
+        <Button type="link" onClick={() => setReview(d)}>
+          复核表格
+        </Button>
+      )}
+      {d.status === 'failed' && edit && (
+        <Button type="link" disabled={saving} onClick={() => change(d, 'retry')}>
+          重试
+        </Button>
+      )}
+      {d.status !== 'withdrawn' && (
+        <Button
+          type="link"
+          icon={<DownloadOutlined />}
+          onClick={() => download(d.version_id, d.title).catch((e) => message.error(messageOf(e)))}
+        >
+          原件
+        </Button>
+      )}
+      {edit && (
+        <Button type="link" onClick={() => setUpload({ doc: d })}>
+          上传新版
+        </Button>
+      )}
+      {d.status === 'published' && admin && (
+        <Popconfirm
+          title="撤回这个版本？"
+          description="撤回后，此版本将停止参与问答，所有人都无法再下载原件。"
+          okText="撤回"
+          onConfirm={() => change(d, 'withdraw')}
+        >
+          <Button danger type="link">
+            撤回
+          </Button>
+        </Popconfirm>
+      )}
+      {d.status === 'withdrawn' && admin && (
+        <Button
+          danger
+          type="link"
+          disabled={saving}
+          aria-haspopup="dialog"
+          onClick={() => setDeleteId(d.version_id)}
+        >
+          删除版本
+        </Button>
+      )}
+    </Space>
+  )
   const docs = (
     <>
+      <div className="kb-counts" role="group" aria-label="版本状态快筛">
+        {(
+          [
+            [undefined, '全部版本', <FolderOpenOutlined />],
+            ...(edit
+              ? ([
+                  ['published', '已发布版本', <CheckCircleOutlined />],
+                  ['ready', '等待发布', <ClockCircleOutlined />],
+                  ['review', '需复核表格', <AuditOutlined />],
+                  ['failed', '处理异常', <ExclamationCircleOutlined />],
+                ] as const)
+              : []),
+          ] as const
+        ).map(([value, label, icon]) => (
+          <button
+            key={value || 'all'}
+            data-stat={value || 'all'}
+            aria-pressed={filter === value}
+            onClick={() => chooseFilter(filter === value ? undefined : value)}
+          >
+            {icon}
+            <span>{label}</span>
+            <b>
+              {loading || (error && !rows.length)
+                ? '—'
+                : rows.filter((d) => !value || d.status === value).length}
+            </b>
+          </button>
+        ))}
+      </div>
       <div className="toolbar document-toolbar">
         <div className="document-filters">
           <Input
@@ -280,16 +449,37 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
             placeholder="按文档名搜索"
             value={query}
             allowClear
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setPage(1)
+              setQuery(e.target.value)
+            }}
           />
           <Select
             aria-label="处理状态"
             placeholder="全部状态"
             allowClear
             value={filter}
-            onChange={setFilter}
+            onChange={chooseFilter}
             options={Object.entries(states).map(([value, [label]]) => ({ value, label }))}
           />
+          <div className="kb-toggle" role="group" aria-label="显示方式">
+            <button
+              aria-label="表格视图"
+              title="表格视图"
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
+              <UnorderedListOutlined />
+            </button>
+            <button
+              aria-label="卡片视图"
+              title="卡片视图"
+              aria-pressed={view === 'cards'}
+              onClick={() => setView('cards')}
+            >
+              <AppstoreOutlined />
+            </button>
+          </div>{' '}
           <Tooltip title="刷新文档">
             <Button
               icon={<ReloadOutlined />}
@@ -318,266 +508,81 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
           description={error}
         />
       )}
-      <Table
-        className="library-list"
-        tableLayout="fixed"
-        rowKey="version_id"
-        dataSource={rows.filter(
-          (d) =>
-            (!filter || filter === d.status) &&
-            d.title.toLowerCase().includes(query.trim().toLowerCase()),
-        )}
-        loading={loading}
-        pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-        locale={{
-          emptyText:
-            loading || error ? null : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  rows.length ? '没有匹配的文档，请调整搜索词或状态' : '知识库中暂无可见文档'
-                }
-              />
-            ),
-        }}
-        columns={[
-          {
-            title: '文档名称',
-            width: '36%',
-            render: (_, d) => (
-              <div className="doc-name">
-                <FileIcon name={d.title} />
-                <div>
-                  <b>{d.title}</b>
-                  <small>
-                    V{d.version_no} · {formatTime(d.created_at)}
-                  </small>
-                  {canPreview(d) && (
-                    <Button
-                      type="link"
-                      size="small"
-                      aria-haspopup="dialog"
-                      onClick={() => setPreviewId(d.version_id)}
-                    >
-                      查看解析
-                    </Button>
-                  )}
-                  {d.status === 'failed' && (
-                    <>
-                      {d.error?.trim() && <small className="error-text">{d.error.trim()}</small>}
-                      <Button
-                        type="link"
-                        danger
-                        size="small"
-                        aria-label="查看失败原因与处理建议"
-                        aria-haspopup="dialog"
-                        onClick={() => setFailureId(d.version_id)}
-                      >
-                        查看处理建议
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: '状态',
-            width: '13%',
-            render: (_, d) => (
-              <>
-                <Tag color={states[d.status]?.[1]}>{states[d.status]?.[0] || d.status}</Tag>
-                {d.error && d.status !== 'failed' && (
-                  <small className="error-text">{d.error}</small>
-                )}
-              </>
-            ),
-          },
-          {
-            title: '有效时间',
-            width: '21%',
-            render: (_, d) => (
-              <div className="document-validity">
-                <span className="compact-label">有效时间</span>
-                {d.valid_from || d.valid_to ? (
-                  <>
-                    <div>{d.valid_from ? formatTime(d.valid_from) : '不限开始时间'}</div>
-                    <small>至 {d.valid_to ? formatTime(d.valid_to) : '长期有效'}</small>
-                  </>
-                ) : (
-                  '—'
-                )}
-              </div>
-            ),
-          },
-          {
-            title: '操作',
-            render: (_, d) => (
-              <Space wrap size={[16, 2]} style={{ columnGap: 'var(--action-gap, 16px)' }}>
-                {d.status === 'ready' && admin && (
-                  <Button
-                    type="link"
-                    onClick={() => {
-                      setFrom(null)
-                      setTo(null)
-                      setPublish(d)
-                    }}
-                  >
-                    发布
-                  </Button>
-                )}
-                {d.status === 'review' && edit && (
-                  <Button type="link" onClick={() => setReview(d)}>
-                    复核表格
-                  </Button>
-                )}
-                {d.status === 'failed' && edit && (
-                  <Button type="link" disabled={saving} onClick={() => change(d, 'retry')}>
-                    重试
-                  </Button>
-                )}
-                {d.status !== 'withdrawn' && (
-                  <Button
-                    type="link"
-                    icon={<DownloadOutlined />}
-                    onClick={() =>
-                      download(d.version_id, d.title).catch((e) => message.error(messageOf(e)))
-                    }
-                  >
-                    原件
-                  </Button>
-                )}
-                {edit && (
-                  <Button type="link" onClick={() => setUpload({ doc: d })}>
-                    上传新版
-                  </Button>
-                )}
-                {d.status === 'published' && admin && (
-                  <Popconfirm
-                    title="撤回这个版本？"
-                    description="撤回后，此版本将停止参与问答，所有人都无法再下载原件。"
-                    okText="撤回"
-                    onConfirm={() => change(d, 'withdraw')}
-                  >
-                    <Button danger type="link">
-                      撤回
-                    </Button>
-                  </Popconfirm>
-                )}
-                {d.status === 'withdrawn' && admin && (
-                  <Button
-                    danger
-                    type="link"
-                    disabled={saving}
-                    aria-haspopup="dialog"
-                    onClick={() => setDeleteId(d.version_id)}
-                  >
-                    删除版本
-                  </Button>
-                )}
-              </Space>
-            ),
-          },
-        ]}
-      />
+      {view === 'list' ? (
+        <Table<Doc>
+          className="library-list"
+          tableLayout="fixed"
+          rowKey="version_id"
+          dataSource={filtered.slice((current - 1) * 10, current * 10)}
+          loading={loading}
+          pagination={false}
+          locale={{ emptyText: empty }}
+          columns={[
+            { title: '文档名称', width: '36%', render: (_, d) => name(d) },
+            { title: '状态', width: '13%', render: (_, d) => status(d) },
+            { title: '有效时间', width: '21%', render: (_, d) => validity(d) },
+            { title: '操作', render: (_, d) => actions(d) },
+          ]}
+        />
+      ) : (
+        <Spin spinning={loading}>
+          {!filtered.length ? (
+            empty
+          ) : (
+            <div className="library-list kb-cards">
+              {filtered.slice((current - 1) * 10, current * 10).map((d) => (
+                <article key={d.version_id}>
+                  <div className="kb-card-info">
+                    {name(d)}
+                    <div>{status(d)}</div>
+                  </div>
+                  <div className="kb-card-date">{validity(d)}</div>
+                  <div className="kb-card-actions">{actions(d)}</div>
+                </article>
+              ))}
+            </div>
+          )}
+        </Spin>
+      )}
+      {!loading && !!rows.length && (
+        <div className="kb-pager">
+          <span className="muted">共 {filtered.length} 个文档版本</span>
+          <Pagination
+            hideOnSinglePage
+            showSizeChanger={false}
+            current={current}
+            pageSize={10}
+            total={filtered.length}
+            onChange={setPage}
+            responsive
+            showLessItems
+          />
+        </div>
+      )}
     </>
   )
   const tasks = (
-    <>
-      <div className="toolbar">
-        <span className="muted">这里只显示本次上传。刷新页面后，重新选择相同文件即可续传。</span>
-        <Button
-          onClick={() => control.clear(kb.id)}
-          disabled={!mine.some((t) => t.state === 'done')}
-        >
-          清除已完成
-        </Button>
-      </div>
-      <Table
-        className="library-list upload-list"
-        tableLayout="fixed"
-        rowKey="id"
-        dataSource={mine}
-        locale={{
-          emptyText: (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本次还没有上传任务" />
-          ),
-        }}
-        columns={[
-          {
-            title: '文件',
-            width: '34%',
-            render: (_, t) => (
-              <div className="doc-name">
-                <FileIcon name={t.name} />
-                <div>
-                  <b>{t.name}</b>
-                  <small>
-                    {t.size < 1048576
-                      ? Math.ceil(t.size / 1024) + ' KB'
-                      : (t.size / 1048576).toFixed(2) + ' MB'}
-                  </small>
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: '进度',
-            width: '26%',
-            render: (_, t) => (
-              <Progress
-                aria-label={t.name + ' 上传进度'}
-                percent={t.progress}
-                status={
-                  t.state === 'error' ? 'exception' : t.state === 'done' ? 'success' : 'normal'
-                }
-              />
-            ),
-          },
-          {
-            title: '状态',
-            width: '21%',
-            render: (_, t) => (
-              <>
-                <Tag
-                  color={
-                    t.state === 'error'
-                      ? 'red'
-                      : t.state === 'done'
-                        ? 'green'
-                        : t.state === 'paused' || t.state === 'queued'
-                          ? 'default'
-                          : 'processing'
-                  }
-                >
-                  {uploadState[t.state]}
-                </Tag>
-                {t.error && <small className="error-text">{t.error}</small>}
-              </>
-            ),
-          },
-          {
-            title: '操作',
-            render: (_, t) =>
-              ['error', 'paused'].includes(t.state) ? (
-                <Button onClick={() => control.resume(t.id)}>继续上传</Button>
-              ) : ['queued', 'uploading', 'hashing'].includes(t.state) ? (
-                <Button onClick={() => control.pause(t.id)}>暂停</Button>
-              ) : t.state === 'done' ? (
-                <Button type="link" onClick={() => setTab('docs')}>
-                  查看文档
-                </Button>
-              ) : null,
-          },
-        ]}
-      />
-    </>
+    <UploadJobs
+      mine={mine}
+      rows={rows}
+      control={control}
+      kb={kb.id}
+      icon={(name) => <FileIcon name={name} />}
+      show={(row) => {
+        setFilter(undefined)
+        setQuery(row.title)
+        const matching = rows.filter((d) => matches(d, row.title))
+        setPage(Math.floor(matching.indexOf(row) / 10) + 1)
+        setTab('docs')
+      }}
+    />
   )
   return (
     <>
       <div className="panel library-panel">
         <div className="library-title">
           <div>
+            <ReadOutlined className="kb-book" />
             <Select
               aria-label="管理的知识库"
               value={kb.id}
@@ -588,7 +593,7 @@ function Versions({ kb, kbs, user, control, uploads, done, refresh }: Props & { 
             <Tag>{roleNames[kb.role]}</Tag>
           </div>
           <span>
-            {kb.shop_name} · {rows.length} 个文档版本
+            {kb.shop_name} · {kinds.find((k) => k.value === kb.kind)?.label || '店铺资料'}
           </span>
         </div>
         <Tabs

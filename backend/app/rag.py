@@ -6,9 +6,9 @@ import re
 from contextlib import aclosing, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from time import monotonic
+from time import monotonic, perf_counter
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
@@ -22,7 +22,13 @@ from .models import ChatSession as Session
 from .models import CitationFact, Document, KnowledgeBase, QaRun, RetrievalHit
 from .models import DocumentVersion as Version
 from .rag_facts import facts_answer, followup_question
-from .rag_search import index_version, search, visible_versions
+from .rag_search import (
+    RetrievalTrace,
+    elapsed,
+    index_version,
+    search,
+    visible_versions,
+)
 from .rag_stream import references, stream, verified
 
 __all__ = ["index_version", "router"]
@@ -45,6 +51,10 @@ class Ask(Question):
     request_key: str = Field(min_length=1, max_length=128)
 
 
+class SearchTest(Question):
+    previous_question: str | None = Field(default=None, min_length=1, max_length=2000)
+
+
 @router.post("/search")
 def debug(body: Question, db=db_dependency, user=user_dependency):
     require_kb(db, user, body.kb_id)
@@ -53,6 +63,32 @@ def debug(body: Question, db=db_dependency, user=user_dependency):
     require_kb(db, user, body.kb_id)
     visible = visible_versions(db, body.kb_id, body.as_of)
     return [h for h in result if h["version_id"] in visible]
+
+
+@router.post("/search/trace")
+def debug_trace(body: SearchTest, response: Response, db=db_dependency, user=user_dependency):
+    """Run the document path without creating a chat, calling the answer model or saving input."""
+    require_kb(db, user, body.kb_id)
+    trace = RetrievalTrace()
+    query = retrieval_question(
+        [body.previous_question] if body.previous_question else [], body.question, trace
+    )
+    notes = []
+    hits = search(db, body.kb_id, query, body.as_of, notes, trace=trace)
+    db.expire_all()
+    require_kb(db, user, body.kb_id)
+    visible = visible_versions(db, body.kb_id, body.as_of)
+    if any(hit["version_id"] not in visible for hit in hits):
+        raise HTTPException(409, "检索期间文档版本发生变化，请重新检索。")
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "hits": hits,
+        "trace": trace.report(),
+        "notes": notes,
+        "query": query,
+        "keyword_query": trace.keyword_query,
+        "terms": trace.keywords,
+    }
 
 
 @router.get("/sessions")
@@ -106,17 +142,17 @@ def transcript(db, session_id, kb_id, only=None):
             .where(Document.kb_id == kb_id, Version.status == "published")
         )
     )
-    scopes = {
-        r.answer_id: set(r.detail.get("version_ids", []))
-        for r in db.scalars(select(QaRun).where(QaRun.answer_id.in_(ids)))
-    }
+    runs = {r.answer_id: r for r in db.scalars(select(QaRun).where(QaRun.answer_id.in_(ids)))}
     result = []
     for msg in rows:
         refs = cited.get(msg.id, [])
-        denied = not (scopes.get(msg.id, set()) | {c["version_id"] for c in refs}) <= visible
+        run = runs.get(msg.id)
+        sources = set(run.detail.get("version_ids", [])) if run else set()
+        denied = not (sources | {c["version_id"] for c in refs}) <= visible
         result.append(
             {
                 "id": msg.id,
+                **({"run_id": run.id} if run and not denied else {}),
                 "role": msg.role,
                 "content": "来源已撤回，历史回答不可用。" if denied else msg.content,
                 "status": "hidden" if denied else msg.status,
@@ -185,6 +221,7 @@ def begin(turn):
                 else "ERROR",
                 "content": saved["content"],
                 "citations": saved["citations"],
+                **({"run_id": saved["run_id"]} if "run_id" in saved else {}),
             }
         if ask.session_id:
             session = db.get(Session, ask.session_id)
@@ -245,8 +282,9 @@ def begin(turn):
         turn.run_id = run.id
 
 
-def retrieval_question(history, question):
+def retrieval_question(history, question, trace=None):
     # Walk back to the last standalone question, then apply replacements in order.
+    started = perf_counter()
     chain = [question]
     for previous in reversed(history):
         if not re.search(r"^(那|它|这款|还有|刚才|这个|该商品)|呢[？?]?$", chain[-1]):
@@ -255,19 +293,23 @@ def retrieval_question(history, question):
     query = chain.pop()
     for followup in reversed(chain):
         query = followup_question(query, followup)
+    if trace is not None:
+        trace.followup = query != question
+        trace.followup_ms = elapsed(started)
     return query
 
 
 def prepare(turn):
     ask = turn.ask
-    query = retrieval_question(turn.history, ask.question)
+    trace = RetrievalTrace()
+    query = retrieval_question(turn.history, ask.question, trace)
     with SessionLocal() as db:
         authorize(db, ask)
         facts = facts_answer(db, ask.kb_id, query, ask.as_of)
         if facts:
             return "facts", facts["content"], facts["citations"], [], {"plan": facts["plan"]}
         notes = []
-        hits = search(db, ask.kb_id, query, ask.as_of, notes)
+        hits = search(db, ask.kb_id, query, ask.as_of, notes, trace=trace)
         evidence = [
             {
                 "ordinal": i,
@@ -280,7 +322,7 @@ def prepare(turn):
             }
             for i, h in enumerate((h for h in hits if h["in_context"]), 1)
         ]
-        return "document", "", evidence, hits, {"notes": notes}
+        return "document", "", evidence, hits, {"notes": notes, "retrieval": trace.report()}
 
 
 def validate_sources(db, turn):
@@ -298,9 +340,11 @@ def recheck(turn):
 def finish(turn):
     with SessionLocal() as db:
         run = db.get(QaRun, turn.run_id)
+        allowed = True
         try:
             validate_sources(db, turn)
         except HTTPException:
+            allowed = False
             turn.status, turn.content, turn.citations = (
                 "ERROR",
                 "资料或权限已变化，请重新登录后再试。",
@@ -348,6 +392,7 @@ def finish(turn):
         db.commit()
     return {
         "type": turn.status,
+        **({"run_id": turn.run_id} if allowed else {}),
         "content": turn.content,
         "citations": [public(e) for e in turn.citations],
     }

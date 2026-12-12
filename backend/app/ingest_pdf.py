@@ -47,6 +47,25 @@ def _recognize(page, number):
     return text
 
 
+def render_page(path, number):
+    """Render one selected page, never the whole original or its embedded scripts."""
+    from io import BytesIO
+
+    import pypdfium2 as pdf
+
+    with _pdf_lock, pdf.PdfDocument(path) as doc:
+        if not 1 <= number <= len(doc):
+            raise ParseError("未能定位该页，请下载原件核对。")
+        with closing(doc[number - 1]) as page:
+            longest = max(page.get_size())
+            if not longest > 0:
+                raise ParseError("页面尺寸异常，请下载原件核对。")
+            with closing(page.render(scale=min(3.0, 1650 / longest))) as bitmap:
+                out = BytesIO()
+                bitmap.to_pil().convert("RGB").save(out, format="JPEG", quality=87)
+                return out.getvalue()
+
+
 def read_compatible(path):
     import pypdfium2 as pdf
     from pypdfium2 import raw

@@ -178,6 +178,113 @@ def test_scope_time_and_history(store):
     assert ask(s)[-1]["type"] == "ERROR"
 
 
+def test_trace_rewrites_question_without_persisting_or_leaking_text(store):
+    body = {**store.ask, "previous_question": "七天无理由退货", "question": "那邮费呢？"}
+    assert (
+        store.client.post("/search/trace", json={**body, "kb_id": store.hidden}).status_code == 403
+    )
+    response = store.client.post("/search/trace", json=body)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    data = response.json()
+    stages = data["trace"]["stages"]
+    assert "七天无理由退货" in data["query"]
+    assert "7天无理由退货" in data["keyword_query"] and "运费" in data["terms"]
+    assert data["trace"]["elapsed_ms"] >= 0 and stages["rewrite"]["changed"]
+    assert stages["keyword"]["engine"] == "本地 BM25"
+    assert (
+        stages["keyword"]["count"] == stages["fusion"]["count"] == stages["context"]["count"] == 1
+    )
+    assert stages["vector"] == stages["rerank"] == {"status": "off"}
+    assert data["hits"][0]["in_context"] and data["notes"] == []
+    assert store.client.get("/sessions").json() == []
+    assert store.client.post("/search", json=store.ask).json() == data["hits"]
+    event = ask(store)[-1]
+    with store.db() as db:
+        run = db.get(QaRun, event["run_id"])
+        trace = run.detail["retrieval"]
+        assert trace["stages"]["context"]["count"] == 1
+        assert store.ask["question"] not in json.dumps(trace, ensure_ascii=False)
+        assert "吊牌" not in json.dumps(trace, ensure_ascii=False)
+    session = store.client.get("/sessions").json()[0]
+    messages = store.client.get(f"/sessions/{session['id']}/messages").json()
+    assert messages[1]["run_id"] == event["run_id"] and "run_id" not in messages[0]
+
+
+def test_dual_recall_rechecks_scope_and_reranks_before_context(store, monkeypatch):
+    with store.db() as db:
+        original = db.scalar(select(DocumentChunk.id).where(DocumentChunk.version_id == store.ver))
+        alien = db.scalar(select(DocumentChunk.id).where(DocumentChunk.content == "内部退货秘密"))
+        second = add(db, DocumentChunk, version_id=store.ver, content="补充说明", chunk_no=2)
+        db.commit()
+    monkeypatch.setattr(cfg, "es_url", "https://es.invalid")
+    monkeypatch.setattr(cfg, "local_embedding_dir", "temp")
+    monkeypatch.setattr(cfg, "rerank_url", "https://rerank.invalid")
+    monkeypatch.setattr(cfg, "rerank_api_key", "test-value")
+    monkeypatch.setattr(search, "es_hits", lambda _: [original, alien])
+    monkeypatch.setattr(search, "semantic", lambda *args: [original, second.id, alien])
+
+    def rank(_query, hits):
+        assert [h["chunk_id"] for h in hits] == [original, second.id]
+        return hits[::-1]
+
+    monkeypatch.setattr(search, "rerank", rank)
+    data = store.client.post("/search/trace", json=store.ask).json()
+    assert [hit["chunk_id"] for hit in data["hits"]] == [second.id, original]
+    stages = data["trace"]["stages"]
+    assert stages["keyword"]["count"] == 1
+    for key in ("vector", "fusion", "rerank", "context"):
+        assert stages[key]["status"] == "done" and stages[key]["count"] == 2
+        assert stages[key]["ms"] >= 0
+    assert alien not in json.dumps(data)
+
+
+def test_trace_reports_failed_channels_and_empty_scope(store, monkeypatch):
+    monkeypatch.setattr(cfg, "rerank_url", "https://rerank.invalid")
+    monkeypatch.setattr(cfg, "rerank_api_key", "test-value")
+    monkeypatch.setattr(cfg, "es_url", "https://es.invalid")
+    monkeypatch.setattr(cfg, "local_embedding_dir", "temp")
+
+    def fail(*args):
+        raise httpx.ReadTimeout("private-token")
+
+    for name in ("es_hits", "semantic", "rerank"):
+        monkeypatch.setattr(search, name, fail)
+    response = store.client.post("/search/trace", json=store.ask)
+    assert response.status_code == 200
+    assert "private-token" not in response.text and ".invalid" not in response.text
+    data = response.json()
+    stages = data["trace"]["stages"]
+    assert all(stages[k]["status"] == "fallback" for k in ("keyword", "vector", "rerank"))
+    assert len(data["notes"]) == 3
+    assert stages["context"]["count"] == len(data["hits"]) == 1
+    no_match = store.client.post(
+        "/search/trace", json={**store.ask, "question": "A-999 退货"}
+    ).json()
+    assert no_match["trace"]["stages"]["fusion"]["count"] == 0
+    assert no_match["trace"]["stages"]["rerank"] == {"status": "skipped"}
+    with store.db() as db:
+        db.get(DocumentVersion, store.ver).status = "withdrawn"
+        db.commit()
+    empty = store.client.post("/search/trace", json=store.ask).json()
+    assert empty["hits"] == [] and empty["notes"] == []
+    assert empty["trace"]["stages"]["keyword"] == {"status": "skipped"}
+
+
+def test_trace_rechecks_withdrawal_before_return(store, monkeypatch):
+    original = rag.search
+
+    def interrupted(db, *args, **kwargs):
+        results = original(db, *args, **kwargs)
+        db.get(DocumentVersion, store.ver).status = "withdrawn"
+        db.commit()
+        return results
+
+    monkeypatch.setattr(rag, "search", interrupted)
+    response = store.client.post("/search/trace", json=store.ask)
+    assert response.status_code == 409 and "吊牌" not in response.text
+
+
 def test_excel_sum_rank_lineage(store):
     s = store
     with s.db() as db:

@@ -7,6 +7,7 @@ import {
   renderHook,
   cleanup,
   waitFor,
+  within,
   screen,
   fireEvent,
 } from '@testing-library/react'
@@ -107,7 +108,7 @@ it('previews eligible PDFs for editors, pages OCR text and clears it on a librar
   fireEvent.click(buttons[0])
   expect(await screen.findByText('识别到的订单金额')).toBeTruthy()
   expect(screen.getByText(/机器识别可能有误/)).toBeTruthy()
-  fireEvent.click(screen.getByText('2'))
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('2'))
   expect(await screen.findByText('原生文本末段')).toBeTruthy()
   expect(screen.queryByText(/机器识别可能有误/)).toBeNull()
   expect(urls).toEqual([
