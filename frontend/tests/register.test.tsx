@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://example.invalid/rag/#/register"}
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { App } from 'antd'
+import Access from '../src/Access'
+import { token } from '../src/api'
+
+beforeEach(() => {
+  history.replaceState(null, '', '#/register')
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  const readStyle = window.getComputedStyle.bind(window)
+  vi.stubGlobal('getComputedStyle', (el: Element) => readStyle(el))
+})
+afterEach(() => {
+  cleanup()
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+function fill(placeholder: string, value: string) {
+  fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } })
+}
+
+it('links login and registration, clears secrets and keeps short legacy login passwords valid', async () => {
+  const enter = vi.fn()
+  const fetch = vi.fn(async () => Response.json({ token: 'old', user: { username: 'old' } }))
+  vi.stubGlobal('fetch', fetch)
+  render(
+    <App>
+      <Access enter={enter} reason="" />
+    </App>,
+  )
+  expect(screen.getByText(/5 份示例文档/)).toBeTruthy()
+  fill('输入用户名', '用户名')
+  fill('设置密码，至少 12 个字符', 'sample-password')
+  fireEvent.click(screen.getByText('返回登录'))
+  await screen.findByText('登录工作台')
+  expect((screen.getByPlaceholderText('输入密码') as HTMLInputElement).value).toBe('')
+  fireEvent.click(screen.getByText('立即注册'))
+  await screen.findByText('注册商知账号')
+  expect((screen.getByPlaceholderText('输入用户名') as HTMLInputElement).value).toBe('')
+  fireEvent.click(screen.getByText('返回登录'))
+  await screen.findByText('登录工作台')
+  fill('输入用户名', 'old')
+  fill('输入密码', 'short')
+  fireEvent.submit(document.querySelector('form')!)
+  await waitFor(() => expect(enter).toHaveBeenCalledWith({ username: 'old' }))
+  expect(token()).toBe('old')
+}, 20000)
+
+it('validates registration, handles duplicate names and signs in without sending password confirmation or role', async () => {
+  const enter = vi.fn()
+  const user = { id: 'new', username: '商知_test', is_admin: true }
+  const requests: { url: string; method: string | undefined; body: unknown }[] = []
+  vi.stubGlobal('fetch', async (url: URL, options: RequestInit) => {
+    requests.push({
+      url: url.pathname,
+      method: options.method,
+      body: JSON.parse(options.body as string),
+    })
+    return requests.length === 1
+      ? Response.json({ detail: '该用户名已被使用' }, { status: 409 })
+      : Response.json({ user, token: 'registered' }, { status: 201 })
+  })
+  render(
+    <App>
+      <Access enter={enter} reason="" />
+    </App>,
+  )
+  const submit = () => fireEvent.click(screen.getByText('注册并进入工作台'))
+  fill('输入用户名', 'invalid username')
+  fill('设置密码，至少 12 个字符', 'short')
+  fill('再次输入密码', 'different')
+  submit()
+  await screen.findByText('两次输入的密码不一致')
+  expect(screen.getByText(/用户名限 1/)).toBeTruthy()
+  expect(screen.getByText('密码长度为 12 至 256 个字符')).toBeTruthy()
+  expect(requests).toHaveLength(0)
+  fill('输入用户名', 'taken')
+  fill('设置密码，至少 12 个字符', 'sample-password')
+  fill('再次输入密码', 'sample-password')
+  submit()
+  await screen.findByText('该用户名已被使用')
+  expect(enter).not.toHaveBeenCalled()
+  expect(token()).toBeNull()
+  fill('输入用户名', ' 商知_test ')
+  submit()
+  await waitFor(() => expect(enter).toHaveBeenCalledWith(user))
+  expect(requests[1]).toEqual({
+    url: '/rag/api/register',
+    method: 'POST',
+    body: { username: '商知_test', password: 'sample-password' },
+  })
+  expect(token()).toBe('registered')
+  expect(location.hash).toBe('#/chat')
+}, 20000)

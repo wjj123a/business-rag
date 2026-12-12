@@ -1,0 +1,178 @@
+.ga .panel {
+  padding: 4px 24px 18px;
+}
+.ga-operations > p {
+  margin: 0 0 15px;
+  color: var(--muted, #536976);
+  line-height: 1.7;
+}
+.ga-run,
+.ga-request {
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+  overflow-wrap: anywhere;
+}
+.ga-run > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  align-items: center;
+}
+.ga-run time,
+.ga-request time {
+  color: var(--muted, #536976);
+  font-size: 13px;
+}
+.ga-run .agent-trace {
+  margin-top: 6px;
+}
+.ga-run .agent-trace[open] {
+  background: #f6f9f9;
+  border-radius: 8px;
+  padding: 10px 16px;
+}
+.ga-request p {
+  white-space: pre-wrap;
+  margin: 12px 0;
+  line-height: 1.75;
+}
+.ga-reply {
+  background: #f2f7f5;
+  border-radius: 7px;
+  padding: 14px;
+}
+.ga-reply p {
+  margin: 5px 0 0;
+}
+.ga-reply-submit {
+  margin: 24px 0 6px;
+  text-align: right;
+}
+.ga-toolbar,
+.ga-actions,
+.ga-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ga-toolbar {
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+.ga-toolbar .ant-input-affix-wrapper {
+  width: min(100%, 440px);
+  margin-right: auto;
+}
+.ga-row {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  border-top: 1px solid var(--line);
+  padding: 22px 0;
+  overflow-wrap: anywhere;
+}
+.ga-row > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.ga-row > .ant-space {
+  flex-shrink: 0;
+}
+.ga-row h3 {
+  font-size: 16px;
+  margin: 10px 0 7px;
+}
+.ga-text {
+  line-height: 1.8;
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow: auto;
+}
+.ga small,
+.ga-form small,
+.ga-source p {
+  display: block;
+  font-size: 14px;
+  color: var(--muted, #526b7a);
+  line-height: 1.7;
+  margin: 8px 0 0;
+}
+.ga-pager,
+.ga-actions {
+  justify-content: flex-end;
+}
+.ga-form,
+.ga-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.ant-modal .ga-form {
+  margin-top: 18px;
+}
+.ga-form > label:not(.ant-checkbox-wrapper),
+.ga-form > div:not(.ant-radio-group, .ant-alert) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ga-form .ant-select {
+  width: 100%;
+}
+.ga-form input[type='file'] {
+  max-width: 100%;
+}
+.ga-form .ant-checkbox-wrapper {
+  margin-top: 16px;
+  align-items: flex-start;
+}
+.ga-chunks {
+  max-height: 260px;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+}
+.ga-chunks button {
+  background: #f5f8fa;
+  color: #233b48;
+  text-align: left;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 10px 12px;
+  line-height: 1.6;
+}
+.ga-chunks button:hover,
+.ga-chunks button[aria-pressed='true'] {
+  border-color: #087d80;
+  background: #e6f6f3;
+}
+.ga-chunks span {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 130px;
+  overflow: auto;
+  margin-top: 4px;
+}
+.ga-preview {
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  background: #f6f8f9;
+}
+@media (max-width: 700px) {
+  .ga .panel {
+    padding-inline: 15px;
+  }
+  .ga-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ga-toolbar .ant-input-affix-wrapper {
+    width: 100%;
+  }
+  .ga-toolbar .ant-btn-primary {
+    margin-left: auto;
+  }
+}

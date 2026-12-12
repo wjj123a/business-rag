@@ -1,0 +1,306 @@
+.xh {
+  .tk-head-link,
+  .tk-row,
+  .tk-toggle,
+  .tk-order {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .tk-head-link {
+    flex: none;
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--soft);
+  }
+  .tk-head-link:hover,
+  .tk-order:hover {
+    background: #e4eee6;
+  }
+  .tk-row {
+    flex-wrap: wrap;
+  }
+  .tk-guest {
+    margin-bottom: 16px;
+  }
+  .tk-list {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 410px), 1fr));
+  }
+  .tk-card {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    padding: 22px;
+  }
+  .tk-card:hover {
+    border-color: #698273;
+    background: #fafbf9;
+  }
+  .tk-card b,
+  .tk-card > span,
+  .tk-preview {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  .tk-card b {
+    font-size: 18px;
+  }
+  .tk-card > span,
+  .tk-preview {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .tk-card .tk-row {
+    justify-content: space-between;
+  }
+  .tk-status {
+    flex: none;
+    background: #fff1de;
+    color: #8b4a19;
+    border-radius: 30px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .tk-status[data-status='active'],
+  .tk-status[data-status='waiting'] {
+    background: #ddede3;
+    color: #165b3d;
+  }
+  .tk-status[data-status='resolved'] {
+    background: #ecefeb;
+    color: #4e5f52;
+  }
+  .tk-thread {
+    display: grid;
+    gap: 16px;
+    padding: clamp(18px, 3vw, 38px);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    overflow-wrap: anywhere;
+    max-width: 1150px;
+  }
+  .tk-page:has(.tk-thread) {
+    max-width: 1150px;
+  }
+  .tk-inline {
+    margin: 14px 0 0;
+    padding: 16px;
+    background: #f7faf6;
+    border-color: #ceded1;
+    gap: 12px;
+    border-radius: 11px;
+  }
+  .tk-toggle {
+    width: 100%;
+    text-align: left;
+    font-weight: 650;
+    font-size: 14px;
+    gap: 7px;
+  }
+  .tk-toggle .tk-status {
+    margin-left: auto;
+  }
+  .tk-tools {
+    font-size: 13px;
+  }
+  .tk-tools small {
+    margin-right: auto;
+  }
+  .tk-order {
+    background: #eff4ee;
+    font-size: 14px;
+    padding: 12px;
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  .tk-order span {
+    margin-left: auto;
+  }
+  .tk-messages {
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+    list-style: none;
+    border-block: 1px solid var(--line);
+    padding-block: 18px;
+  }
+  .tk-messages li {
+    max-width: 91%;
+    justify-self: start;
+  }
+  .tk-messages li[data-role='customer'] {
+    justify-self: end;
+    text-align: right;
+  }
+  .tk-messages li[data-role='system'] {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .tk-messages p,
+  .tk-origin p,
+  .tk-sale > p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .tk-messages li:not([data-role='system']) p {
+    background: #f1f3f0;
+    padding: 11px 14px;
+    border-radius: 4px 13px 13px 13px;
+    margin-top: 4px;
+    text-align: left;
+  }
+  .tk-messages li[data-role='customer'] p {
+    background: #e0ebdf;
+    border-radius: 13px 4px 13px 13px;
+  }
+  .tk-field {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .tk-field textarea,
+  .tk-comment textarea {
+    display: block;
+    font: inherit;
+    color: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #b7c4b9;
+    border-radius: 8px;
+    resize: vertical;
+  }
+  .tk-error {
+    font-size: 14px;
+    color: #90331e;
+  }
+  .tk-controls .btn,
+  .tk-sale > .btn {
+    min-height: 39px;
+    padding: 8px 15px;
+    font-size: 14px;
+  }
+  .tk-feedback {
+    margin-top: 14px;
+  }
+  .tk-feedback .tk-row button:not(.btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 5px 12px;
+    min-height: 33px;
+    color: #415047;
+    font-size: 13px;
+  }
+  .tk-feedback .tk-row button:not(.btn):hover,
+  .tk-feedback .tk-row button[aria-pressed='true'] {
+    border-color: #71927b;
+    background: #e6f0e6;
+    color: #164b33;
+    opacity: 1;
+  }
+  .tk-comment {
+    display: grid;
+    gap: 11px;
+    margin-top: 10px;
+    border: 1px solid var(--line);
+    background: #f9faf8;
+    padding: 16px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .tk-sale {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+  }
+  .tk-sale h2 {
+    margin: 0;
+  }
+  .tk-sale-form {
+    width: min(450px, 73vw);
+    display: grid;
+    gap: 14px;
+    overflow-wrap: anywhere;
+  }
+  .tk-sale-form ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .tk-sale-form fieldset {
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 19px;
+  }
+  .tk-sale-form label {
+    cursor: pointer;
+  }
+  .tk-sale-form input {
+    accent-color: var(--ink);
+    margin: 0 6px 0 0;
+  }
+  .tk-sale-form .tk-controls {
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 600px) {
+  .xh {
+    .tk-head-link {
+      padding: 8px 4px;
+      font-size: 13px;
+    }
+    .tk-head-link svg {
+      display: none;
+    }
+    .tk-inline {
+      padding: 13px;
+    }
+    .tk-field textarea,
+    .tk-comment textarea {
+      font-size: 16px;
+    }
+    .tk-row {
+      gap: 7px;
+    }
+    .tk-card {
+      padding: 16px;
+    }
+    .tk-feedback .tk-row button:not(.btn) {
+      min-height: 38px;
+    }
+    .tk-messages li {
+      max-width: 100%;
+    }
+    .gd-privacy {
+      line-height: 1.45;
+    }
+  }
+}
+@media (max-width: 375px) {
+  .xh .tk-head-link {
+    padding: 3px;
+  }
+  .xh .tk-head-link svg {
+    display: block;
+  }
+  .xh .tk-head-link span {
+    display: none;
+  }
+}

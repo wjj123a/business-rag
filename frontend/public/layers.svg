@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" fill="none">
+ <defs>
+  <linearGradient id="glass" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#106e86"/><stop offset="1" stop-color="#59cdc0"/></linearGradient>
+  <linearGradient id="paper" x1="0" x2="0.9" y1="1" y2="0"><stop stop-color="#8dede1"/><stop offset="1" stop-color="#f8ffff"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#37f4e5" stop-opacity=".44"/><stop offset="1" stop-color="#36d1ca" stop-opacity="0"/></radialGradient>
+  <pattern id="mesh" patternUnits="userSpaceOnUse" width="68" height="34"><path d="m0 0 68 34m0-34L0 34" stroke="#95f8ed" stroke-opacity=".15"/></pattern>
+  <path id="tile" d="m110 5q10-5 20 0l108 54q9 5 0 10l-108 54q-10 5-20 0L2 69q-9-5 0-10Z"/>
+ </defs>
+ <path fill="url(#mesh)" d="M0 145 260 15l260 130v155H0Z"/>
+ <ellipse cx="264" cy="169" rx="220" ry="130" fill="url(#glow)"/>
+ <g stroke="#62d6ce" stroke-width="1.5" opacity=".7">
+  <path d="m0 137 78 39 68-34M365 166l58 29 97-49M268 220v23l-107 54"/>
+  <circle cx="78" cy="176" r="4" fill="#b1fff4"/><circle cx="423" cy="195" r="4" fill="#b1fff4"/><circle cx="220" cy="267" r="4" fill="#b1fff4"/>
+ </g>
+ <g transform="translate(144 131)">
+  <use href="#tile" fill="#123c54" stroke="#45aeb5" stroke-width="2"/>
+  <use href="#tile" transform="translate(0 -11)" fill="url(#glass)" stroke="#7de8de"/>
+  <use href="#tile" transform="translate(0 -48)" fill="#146478" stroke="#52cdc9" stroke-width="2"/>
+  <use href="#tile" transform="translate(0 -59)" fill="url(#glass)" stroke="#b3fbf1"/>
+  <use href="#tile" transform="translate(0 -93)" fill="#6acbc4" stroke="#bff9ec"/>
+  <use href="#tile" transform="translate(0 -102)" fill="url(#paper)" stroke="white" stroke-width="2"/>
+  <g transform="matrix(.94 .47 -.94 .47 120 -82)">
+   <rect width="82" height="90" x="4" y="-1" rx="8" fill="#078583"/>
+   <path d="M20 65V43m19 22V31m19 34V18" stroke="#e3fffa" stroke-width="10" stroke-linecap="round"/>
+   <path d="M22 76h46" stroke="#8ef0dd" stroke-width="4" stroke-linecap="round"/>
+  </g>
+ </g>
+ <g stroke="#b3f9eb" stroke-width="2"><path d="M105 54v18m-9-9h18m304 17v14m-7-7h14m-25 143v14m-7-7h14"/></g>
+</svg>

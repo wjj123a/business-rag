@@ -1,0 +1,241 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { money, type Amounts } from './shop'
+const icons = {
+  support: (
+    <>
+      <path d="M4 13v-2a8 8 0 0 1 16 0v5a5 5 0 0 1-5 5h-3" />
+      <rect x="2" y="10" width="5" height="8" rx="2" />
+      <rect x="17" y="10" width="5" height="8" rx="2" />
+      <path d="M11 21h2" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 4v5h5M4 8a9 9 0 1 1-.5 7M12 7v5l4 2" />
+    </>
+  ),
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
+  send: <path d="M12 20V4M5 11l7-7 7 7" />,
+  book: <path d="M12 5Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 0v14" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="7" />
+      <path d="m16 16 5 5" />
+    </>
+  ),
+  bag: (
+    <>
+      <path d="M4.5 7.5h15l1 13h-17zM8.5 8V6a3.5 3.5 0 0 1 7 0v2" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="7.5" r="3.8" />
+      <path d="M4.5 21a7.5 7.5 0 1 1 15 0" />
+    </>
+  ),
+  right: <path d="M3 12h17m-7-7 7 7-7 7" />,
+  back: <path d="M21 12H4m7-7-7 7 7 7" />,
+  next: <path d="m9 5 7 7-7 7" />,
+  down: <path d="m5 9 7 7 7-7" />,
+  external: <path d="M6 18 18 6M7 6h11v11" />,
+  plus: <path d="M5 12h14M12 5v14" />,
+  minus: <path d="M5 12h14" />,
+  close: <path d="m5 5 14 14M5 19 19 5" />,
+  menu: <path d="M2 6h20M2 12h20M2 18h20" />,
+  box: (
+    <>
+      <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 4l9 5v4" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M2 17V5h12v12H8m6-9h4l4 5v4h-2m-6 0h2" />
+      <circle cx="6" cy="17" r="2" />
+      <circle cx="18" cy="17" r="2" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3 3h9l9 9-9 9-9-9Z" />
+      <circle cx="8" cy="8" r="1" />
+    </>
+  ),
+  check: <path d="m4 12 5 5L20 6" />,
+  sort: <path d="M4 6h16M4 12h11M4 18h6" />,
+  refresh: <path d="M20 6v5h-5m4.8-.5A8 8 0 1 0 19 16" />,
+  trash: <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />,
+}
+export function Icon({ name, size = 22 }: { name: keyof typeof icons; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      {icons[name]}
+    </svg>
+  )
+}
+export function Brand() {
+  return (
+    <a className="brand" href="#/" aria-label="星禾户外首页">
+      <svg width="48" height="38" viewBox="0 0 54 40" aria-hidden="true">
+        <path
+          d="M1 35 20 5l5 8-4 6-1-2-11 18zm12 0L33 3l20 32h-9L33 16l-4 7 7 12h-9l-2-5-3 5z"
+          fill="currentColor"
+        />
+        <path fill="#f16b30" d="M39 6l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" />
+      </svg>
+      <span>
+        星禾户外<small>XINGHE OUTDOORS</small>
+      </span>
+    </a>
+  )
+}
+export function State({ error, retry }: { error?: string; retry?: () => void }) {
+  return (
+    <section className="notice" role={error ? 'alert' : 'status'}>
+      {error || '正在加载…'}
+      {error && retry && (
+        <button className="btn outline" onClick={retry}>
+          重试
+        </button>
+      )}
+    </section>
+  )
+}
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <Icon name="bag" size={40} />
+      <h2>{title}</h2>
+      {children || (
+        <a className="btn dark" href="#/browse">
+          去逛逛 <Icon name="right" size={18} />
+        </a>
+      )}
+    </div>
+  )
+}
+export function Heading({
+  title,
+  en,
+  children,
+}: {
+  title: string
+  en: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <span className="overline">{en}</span>
+        <h1>{title}</h1>
+      </div>
+      {children}
+    </div>
+  )
+}
+export function Stepper({
+  value,
+  max,
+  change,
+  disabled = false,
+}: {
+  value: number
+  max: number
+  change: (n: number) => void
+  disabled?: boolean
+}) {
+  return (
+    <div className="stepper">
+      <button
+        type="button"
+        aria-label="减少数量"
+        disabled={disabled || value <= 1}
+        onClick={() => change(value - 1)}
+      >
+        <Icon name="minus" size={16} />
+      </button>
+      <output aria-label="购买数量">{value}</output>
+      <button
+        type="button"
+        aria-label="增加数量"
+        disabled={disabled || value >= Math.min(max, 20)}
+        onClick={() => change(value + 1)}
+      >
+        <Icon name="plus" size={16} />
+      </button>
+    </div>
+  )
+}
+export function Totals({ value }: { value: Amounts }) {
+  return (
+    <div className="totals">
+      <div>
+        <span>商品金额</span>
+        {money(value.subtotal)}
+      </div>
+      <div>
+        <span>配送费</span>免运费
+      </div>
+      {value.discount > 0 && (
+        <div className="discount">
+          <span>首单优惠</span>−{money(value.discount)}
+        </div>
+      )}
+      <div className="sum">
+        <b>合计</b>
+        <strong>{money(value.total)}</strong>
+      </div>
+    </div>
+  )
+}
+export function Dialog({
+  title,
+  close,
+  children,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    const saved = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      el.close()
+      document.body.style.overflow = saved
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="dialog-body">
+        <button className="icon close" aria-label="关闭" onClick={close}>
+          <Icon name="close" />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  )
+}

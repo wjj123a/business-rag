@@ -1,0 +1,10 @@
+# Example only. Adapt hosts, paths and service accounts to your environment.
+[Unit]
+Description=Renew the shop.example.com TLS certificate
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/example-acme/venv/bin/certbot renew --cert-name shop.example.com --non-interactive --no-random-sleep-on-renew

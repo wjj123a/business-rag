@@ -1,0 +1,17 @@
+# Example only. Adapt hosts, paths and service accounts to your environment.
+[Unit]
+Description=Business RAG private PostgreSQL
+After=local-fs.target
+
+[Service]
+User=example_pg
+Group=example_pg
+RuntimeDirectory=example-shop-pg
+ExecStart=/usr/lib/postgresql/18/bin/postgres -D /srv/example-postgres/data -k /run/example-shop-pg -p 5432 -c listen_addresses= -c shared_buffers=64MB -c max_connections=30
+KillSignal=SIGINT
+Restart=on-failure
+TimeoutStopSec=90
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

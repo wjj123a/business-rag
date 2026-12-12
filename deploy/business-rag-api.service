@@ -1,0 +1,24 @@
+# Example only. Adapt hosts, paths and service accounts to your environment.
+[Unit]
+Description=Business RAG API
+After=network-online.target business-rag-db.service
+Wants=business-rag-db.service
+
+[Service]
+User=example_app
+Group=example_app
+WorkingDirectory=/srv/example-shop/backend
+EnvironmentFile=/etc/example-shop/app.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OMP_NUM_THREADS=1
+ExecStart=/srv/example-shop/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+RestartSec=4
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,110 @@
+.agent-trace {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #50655d;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.agent-trace summary,
+.agent-trace li > div {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agent-trace summary {
+  cursor: pointer;
+  padding: 7px 0;
+  list-style: none;
+}
+.agent-trace summary::-webkit-details-marker {
+  display: none;
+}
+.agent-trace summary:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(-45deg);
+  margin-left: 3px;
+}
+.agent-trace[open] summary:before {
+  transform: rotate(45deg);
+}
+.agent-trace summary span:first-child,
+.agent-trace b {
+  color: #223e35;
+  font-weight: 600;
+}
+.agent-trace summary:hover span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agent-trace em {
+  font-style: normal;
+  padding: 1px 7px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: #eef0ef;
+  color: #405149;
+}
+.agent-trace em:is([data-state='ok'], [data-state='success'], [data-state='confirmed']) {
+  background: #e2f2e9;
+  color: #216343;
+}
+.agent-trace
+  em:is(
+    [data-state='blocked'],
+    [data-state='error'],
+    [data-state='timeout'],
+    [data-state='failed']
+  ) {
+  background: #fae9e3;
+  color: #8e3826;
+}
+.agent-trace em:is([data-state='confirm'], [data-state='fallback'], [data-state='clarify']) {
+  background: #fff1d6;
+  color: #895111;
+}
+.agent-trace ol {
+  list-style: none;
+  margin: 7px 0;
+  padding: 0 0 0 8px;
+}
+.agent-trace li {
+  border-left: 1px solid #c4d1ca;
+  position: relative;
+  padding: 0 0 16px 19px;
+}
+.agent-trace li:last-child {
+  border-color: transparent;
+  padding-bottom: 3px;
+}
+.agent-trace li:before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #668a76;
+}
+.agent-trace .trace-duration {
+  margin-left: auto;
+}
+.agent-trace li p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.agent-trace .trace-usage,
+.agent-trace .trace-id {
+  margin: 10px 0 0;
+}
+.agent-trace .trace-id {
+  font-size: 12px;
+  user-select: all;
+  color: #5d6c66;
+}
