@@ -247,9 +247,15 @@ def test_workspace_order_and_sku_isolation(shop):
     assert c.get(S + uri, headers=second).status_code == 404
     assert c.post(S + uri + "/pay", headers=second).status_code == 404
     other = token(c.post("/api/register", json={"username": "other-shop", "password": PASS}))
-    other_id = ok(c.get("/api/kbs", headers=other))[0]["shop_id"]
-    other_path = "/api/merchant/" + other_id
-    other_store = "/api/store/" + ok(c.get(other_path, headers=other))["code"]
+    main_kb = ok(c.post("/api/kbs", headers=admin, json={"name": "main catalog"}))
+    assert main_kb["shop_code"] == "main"
+    assert main_kb["shop_name"] == ok(c.get(S))["name"]
+    other_kb = ok(c.get("/api/kbs", headers=other))[0]
+    other_path = "/api/merchant/" + other_kb["shop_id"]
+    other_store = "/api/store/" + other_kb["shop_code"]
+    assert ok(c.get(other_store)) == ok(c.get(other_path, headers=other))
+    assert ok(c.get(other_path + "/orders", headers=other)) == []
+    assert [o["id"] for o in ok(c.get(path + "/orders", headers=admin))] == [order["id"]]
     assert len(ok(c.get(other_store + "/products"))) == 30
     assert c.get(other_store + "/me", headers=buyer).status_code == 401
     assert c.get(other_store + "/products/" + p["id"]).status_code == 404

@@ -29,6 +29,7 @@ import {
 } from '@ant-design/icons'
 import { api, formatTime, messageOf } from './api'
 import './merchant.css'
+import { storefrontPath } from './site'
 import { saleNames, type Sale } from './ticketTypes'
 
 type Shop = { code: string; name: string }
@@ -525,7 +526,15 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
     return () => abort.abort()
   }, [base, orders, rev])
   const refresh = () => setRev((v) => v + 1)
-  const link = shop ? '/shop/' + encodeURIComponent(shop.code) : ''
+  useEffect(() => {
+    if (!orders || selected || busy) return
+    // A merchant may have just placed a test order in a separate storefront tab.
+    // Keep open shipment confirmations intact.
+    const onFocus = () => setRev((v) => v + 1)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [orders, selected, busy])
+  const link = storefrontPath(shop?.code)
   const categories = Array.from(new Set(goods.map((p) => p.category)))
   const searched = goods.filter(
     (p) =>
@@ -669,7 +678,7 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
                   orders && !sales.length
-                    ? '本店还没有订单。顾客提交模拟订单后会显示在这里。'
+                    ? `「${shop?.name}」还没有订单。点击「打开商城」进入本店下单，其他店铺的订单不会显示在这里。`
                     : '没有匹配的记录，请调整搜索或筛选条件。'
                 }
               />

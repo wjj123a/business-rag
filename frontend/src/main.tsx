@@ -55,6 +55,7 @@ import {
 } from './api'
 import { useUploads } from './uploads'
 import Access from './Access'
+import { storefrontPath } from './site'
 import './style.css'
 
 dayjs.locale('zh-cn')
@@ -209,6 +210,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     return () => window.removeEventListener('hashchange', change)
   }, [])
   const kb = kbs.find((k) => k.id === kbId)
+  const storeLink = storefrontPath(kb?.shop_code)
   const routes = [
     { path: '/chat', name: '智能问答', icon: <CommentOutlined /> },
     { path: '/library', name: '知识库管理', icon: <BookOutlined /> },
@@ -301,15 +303,17 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
         })}
       </div>
       <div className="nav-end">
-        <a href="/" aria-label="前往商城" title="前往商城">
-          <ShopOutlined />
-          {!collapsed && (
-            <>
-              前往商城
-              <ArrowUpOutlined rotate={45} />
-            </>
-          )}
-        </a>
+        {storeLink && (
+          <a href={storeLink} aria-label="前往商城" title={`前往${kb?.shop_name}`}>
+            <ShopOutlined />
+            {!collapsed && (
+              <>
+                前往商城
+                <ArrowUpOutlined rotate={45} />
+              </>
+            )}
+          </a>
+        )}
         <button
           type="button"
           aria-label={toggle}

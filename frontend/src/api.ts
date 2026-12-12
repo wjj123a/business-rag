@@ -6,6 +6,7 @@ export type KB = {
   kind: string
   shop_id: string
   shop_name: string
+  shop_code: string
   role: Role
 }
 export type Member = { user_id: string; username: string; role: Role }

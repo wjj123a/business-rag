@@ -1277,6 +1277,11 @@
   .order-stamp strong {
     color: var(--accent-ink);
   }
+  .order-shop {
+    margin-top: var(--sp-2);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
   .order-filter {
     margin-bottom: var(--sp-5);
   }

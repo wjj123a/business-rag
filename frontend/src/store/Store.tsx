@@ -389,12 +389,13 @@ export default function Store() {
     if (page === 'tickets') return <Tickets id={id} key={(user?.id || 'guest') + ':' + path} />
     if (page === 'bag')
       return loadingCart || cartError ? <State error={cartError} retry={refresh} /> : <Bag />
-    if (page === 'checkout') return <Checkout commerceRevision={commerceRevision} />
+    if (page === 'checkout')
+      return <Checkout shopName={shop.data.name} commerceRevision={commerceRevision} />
     if (page === 'orders')
       return id ? (
-        <OrderDetail id={id} key={id + commerceRevision} />
+        <OrderDetail shopName={shop.data.name} id={id} key={id + commerceRevision} />
       ) : (
-        <Orders key={commerceRevision} />
+        <Orders shopName={shop.data.name} key={commerceRevision} />
       )
     return <Empty title="没有找到这个页面" />
   }

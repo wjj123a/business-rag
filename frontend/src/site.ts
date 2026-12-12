@@ -8,3 +8,9 @@ export function legacyAdmin(url: URL): string | null {
   target.searchParams.delete('app')
   return '/admin' + target.search + (url.hash || '#/chat')
 }
+
+// A missing shop code must never silently direct a merchant to another storefront.
+export function storefrontPath(code?: string) {
+  if (!code || code === '.' || code === '..') return undefined
+  return code === 'main' ? '/' : '/shop/' + encodeURIComponent(code)
+}

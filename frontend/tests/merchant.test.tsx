@@ -149,3 +149,23 @@ it('retries a failed list request and ships only after explicit confirmation', a
   expect(sent).toBe(1)
   expect(screen.queryByText('模拟发货')).toBeNull()
 }, 15000)
+
+it('names the empty shop and loads new orders on return from the storefront', async () => {
+  let rows: (typeof order)[] = []
+  vi.stubGlobal('fetch', async (url: URL) => {
+    if (url.pathname === '/api/merchant/s') return Response.json(shop)
+    expect(url.pathname).toBe('/api/merchant/s/orders')
+    return Response.json(rows)
+  })
+  render(
+    <App>
+      <Merchant shopId="s" orders />
+    </App>,
+  )
+  await screen.findByText(/「山野」还没有订单/)
+  expect(screen.getByText('打开商城').closest('a')?.getAttribute('href')).toBe('/shop/alpine')
+  rows = [order]
+  fireEvent.focus(window)
+  await screen.findByText('处理发货')
+  expect(screen.queryByText(/还没有订单/)).toBeNull()
+}, 15000)

@@ -62,7 +62,7 @@ def storefront(shop=Depends(public_shop)):
     return {
         "id": shop.id,
         "code": shop.code,
-        "name": "星禾户外" if shop.code == "main" else shop.name,
+        "name": shop.name,
     }
 
 

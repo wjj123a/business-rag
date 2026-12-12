@@ -153,7 +153,13 @@ export function Bag() {
 }
 
 type Review = { quote: Quote; lines: CartLine[] }
-export function Checkout({ commerceRevision }: { commerceRevision: number }) {
+export function Checkout({
+  commerceRevision,
+  shopName,
+}: {
+  commerceRevision: number
+  shopName: string
+}) {
   const { api, user, refresh } = useStore()
   const draft = useMemo(() => api.draft(), [api])
   const [recipient, setRecipient] = useState('星禾体验官'),
@@ -206,7 +212,7 @@ export function Checkout({ commerceRevision }: { commerceRevision: number }) {
     )
   return (
     <section className="wrap page">
-      <Heading title="确认订单" en="CHECKOUT">
+      <Heading title="确认订单" en="CHECKOUT" shopName={shopName}>
         <a className="link" href={draft.from_cart ? '#/bag' : '#/browse'}>
           返回选购
         </a>

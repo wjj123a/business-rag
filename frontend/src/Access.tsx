@@ -74,8 +74,8 @@ export default function Access({ enter, reason }: { enter: (user: User) => void;
           <h2>{title}</h2>
           <p>
             {register
-              ? '注册后，你将成为独立店铺的管理员，获得示例商品和 5 份示例文档。文档会自动入库并发布。'
-              : '使用商家账号管理商品、订单和知识库。'}
+              ? '注册会创建一家新店，包含示例商品和 5 份示例文档。同名顾客在其他店铺购买的订单不会转入新店。'
+              : '请使用订单所属店铺的商家账号登录。顾客可在商城的「我的订单」查看购买记录。'}
           </p>
           <Form<Credentials>
             key={action}

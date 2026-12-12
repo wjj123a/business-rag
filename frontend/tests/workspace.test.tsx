@@ -44,6 +44,7 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
           name: '电商示例库',
           shop_name: '店铺',
           shop_id: 'shop',
+          shop_code: 'alpine',
           kind: 'general',
           role: 'admin',
         },
@@ -89,6 +90,7 @@ it('signs in with a password, opens documents and retrieval, then signs out', as
     document.querySelector<HTMLAnchorElement>('a[href="#/' + hash + '"]')!
   expect(link('products')).toBeTruthy()
   expect(link('orders')).toBeTruthy()
+  expect(screen.getByLabelText('前往商城').getAttribute('href')).toBe('/shop/alpine')
   fireEvent.click(link('library'))
   expect(await screen.findByText('售后政策.md', {}, { timeout: 6000 })).toBeTruthy()
   expect(screen.getByText('上传文档')).toBeTruthy()

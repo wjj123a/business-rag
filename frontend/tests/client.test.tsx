@@ -78,7 +78,15 @@ it('previews eligible PDFs for editors, pages OCR text and clears it on a librar
     })
   })
   function workspace(id: string, role: KB['role']) {
-    const kb = { id, name: id, kind: 'general', shop_id: 's', shop_name: '店铺', role }
+    const kb = {
+      id,
+      name: id,
+      kind: 'general',
+      shop_id: 's',
+      shop_code: 'main',
+      shop_name: '店铺',
+      role,
+    }
     return (
       <App>
         <Library
@@ -172,6 +180,7 @@ it('renders tokens once, replaces them with the final answer and shows verified 
           id: 'kb',
           name: '电商示例库',
           shop_name: '店铺',
+          shop_code: 'main',
           shop_id: '1',
           kind: 'general',
           role: 'viewer',

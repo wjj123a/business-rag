@@ -54,6 +54,7 @@ function showLibrary(role: 'admin' | 'editor') {
     name: '店铺资料',
     shop_id: 's',
     shop_name: '旗舰店',
+    shop_code: 'main',
     role,
     kind: 'general',
   }

@@ -150,10 +150,12 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 export function Heading({
   title,
   en,
+  shopName,
   children,
 }: {
   title: string
   en: string
+  shopName?: string
   children?: ReactNode
 }) {
   return (
@@ -161,6 +163,7 @@ export function Heading({
       <div>
         <span className="overline">{en}</span>
         <h1>{title}</h1>
+        {shopName && <p className="muted order-shop">店铺 · {shopName}</p>}
       </div>
       {children}
     </div>

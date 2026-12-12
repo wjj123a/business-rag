@@ -76,7 +76,7 @@ function useOnFocus(reload: () => void) {
     return () => window.removeEventListener('focus', refresh)
   }, [reload])
 }
-export function Orders() {
+export function Orders({ shopName }: { shopName: string }) {
   const { api } = useStore()
   const list = useData<Order[]>(api, '/orders')
   useOnFocus(list.reload)
@@ -84,7 +84,7 @@ export function Orders() {
   const rows = list.data?.filter((o) => !filter || o.status === filter)
   return (
     <section className="wrap narrow page">
-      <Heading title="我的订单" en="MY ORDERS">
+      <Heading title="我的订单" en="MY ORDERS" shopName={shopName}>
         <Reload reload={list.reload} />
       </Heading>
       <div className="filters order-filter">
@@ -120,7 +120,7 @@ export function Orders() {
     </section>
   )
 }
-export function OrderDetail({ id }: { id: string }) {
+export function OrderDetail({ id, shopName }: { id: string; shopName: string }) {
   const { api, refresh, notify } = useStore()
   const path = '/orders/' + encodeURIComponent(id)
   const { data: o, error, reload } = useData<Order>(api, path)
@@ -164,7 +164,7 @@ export function OrderDetail({ id }: { id: string }) {
           我的订单
         </a>
       </nav>
-      <Heading title="订单详情" en="ORDER DETAILS">
+      <Heading title="订单详情" en="ORDER DETAILS" shopName={shopName}>
         <Reload reload={reload} />
       </Heading>
       {failure && <p role="alert">{failure}</p>}

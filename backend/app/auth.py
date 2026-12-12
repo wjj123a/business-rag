@@ -239,12 +239,14 @@ def create_user(data: CreateUser, user=Depends(admin), db=Depends(get_db)):
 
 
 def kb_view(db, user, kb):
+    shop = db.get(Shop, kb.shop_id)
     return {
         "id": kb.id,
         "name": kb.name,
         "kind": kb.kind,
         "shop_id": kb.shop_id,
-        "shop_name": db.get(Shop, kb.shop_id).name,
+        "shop_name": shop.name,
+        "shop_code": shop.code,
         "role": membership(db, user, kb.id),
     }
 
