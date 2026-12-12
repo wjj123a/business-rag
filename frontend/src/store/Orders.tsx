@@ -58,11 +58,11 @@ function Lines({ order: o }: { order: Order }) {
     </>
   )
 }
-function Reload({ reload }: { reload: () => void }) {
+function Reload({ reload, loading }: { reload: () => void; loading: boolean }) {
   return (
-    <button className="text-icon" onClick={reload}>
+    <button className="text-icon" onClick={reload} disabled={loading}>
       <Icon name="refresh" size={17} />
-      刷新订单
+      {loading ? '正在刷新…' : '刷新订单'}
     </button>
   )
 }
@@ -78,14 +78,14 @@ function useOnFocus(reload: () => void) {
 }
 export function Orders({ shopName }: { shopName: string }) {
   const { api } = useStore()
-  const list = useData<Order[]>(api, '/orders')
+  const list = useData<Order[]>(api, '/orders', { retainOnRefresh: true })
   useOnFocus(list.reload)
   const [filter, setFilter] = useState('')
   const rows = list.data?.filter((o) => !filter || o.status === filter)
   return (
     <section className="wrap narrow page">
       <Heading title="我的订单" en="MY ORDERS" shopName={shopName}>
-        <Reload reload={list.reload} />
+        <Reload reload={list.reload} loading={list.loading} />
       </Heading>
       <div className="filters order-filter">
         {['', ...Object.keys(states)].map((s) => (
@@ -94,12 +94,12 @@ export function Orders({ shopName }: { shopName: string }) {
           </button>
         ))}
       </div>
-      {!rows ? (
-        <State error={list.error} retry={list.reload} />
+      {!rows || (list.loading && !rows.length) ? (
+        <State variant="table" label="正在加载订单…" error={list.error} retry={list.reload} />
       ) : !rows.length ? (
         <Empty title="暂无符合条件的订单" />
       ) : (
-        <div className="stack">
+        <div className="stack" aria-busy={list.loading}>
           {rows.map((o) => (
             <a className="panel order-link" href={'#/orders/' + o.id} key={o.id}>
               <Stamp order={o} />
@@ -123,7 +123,7 @@ export function Orders({ shopName }: { shopName: string }) {
 export function OrderDetail({ id, shopName }: { id: string; shopName: string }) {
   const { api, refresh, notify } = useStore()
   const path = '/orders/' + encodeURIComponent(id)
-  const { data: o, error, reload } = useData<Order>(api, path)
+  const { data: o, error, reload, loading } = useData<Order>(api, path)
   useOnFocus(reload)
   const [review, setConfirm] = useState<{ action: Action; caseId?: string }>(),
     [busy, setBusy] = useState(false),
@@ -165,11 +165,11 @@ export function OrderDetail({ id, shopName }: { id: string; shopName: string }) 
         </a>
       </nav>
       <Heading title="订单详情" en="ORDER DETAILS" shopName={shopName}>
-        <Reload reload={reload} />
+        <Reload reload={reload} loading={loading} />
       </Heading>
       {failure && <p role="alert">{failure}</p>}
       {!o ? (
-        <State error={error} retry={reload} />
+        <State variant="page" label="正在加载订单详情…" error={error} retry={reload} />
       ) : (
         <div className="split">
           <div className="stack">

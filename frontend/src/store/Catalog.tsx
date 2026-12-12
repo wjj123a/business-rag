@@ -136,7 +136,7 @@ export function Catalog({ home, args }: { home: boolean; args: URLSearchParams }
             </Heading>
             {query && (
               <p>
-                “{query}” · 找到 {rows.length} 款装备{' '}
+                “{query}”{list.data && ` · 找到 ${rows.length} 款装备`}{' '}
                 <a className="link" href="#/browse">
                   清除搜索
                 </a>
@@ -169,7 +169,7 @@ export function Catalog({ home, args }: { home: boolean; args: URLSearchParams }
           </label>
         </div>
         {!list.data ? (
-          <State error={list.error} retry={list.reload} />
+          <State variant="catalog" error={list.error} retry={list.reload} />
         ) : rows.length ? (
           <div className="grid">
             {rows.map((p, i) => (
@@ -325,7 +325,11 @@ export function Detail({ id, args }: { id: string; args: URLSearchParams }) {
           </>
         )}
       </nav>
-      {p ? <Selection product={p} args={args} /> : <State error={item.error} retry={item.reload} />}
+      {p ? (
+        <Selection product={p} args={args} />
+      ) : (
+        <State variant="detail" label="正在加载商品详情…" error={item.error} retry={item.reload} />
+      )}
     </section>
   )
 }

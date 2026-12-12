@@ -9,6 +9,10 @@
   min-width: 0;
   max-width: 100%;
 }
+.library-panel .library-title > span {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
 .library-panel .library-title .ant-select {
   min-width: 0;
   color: var(--ink);
@@ -21,7 +25,8 @@
 }
 .document-filters {
   display: grid;
-  width: min(65%, 660px);
+  flex: 1 1 380px;
+  max-width: 52rem;
   grid-template-columns: minmax(140px, 1fr) 150px auto;
   gap: 12px;
   min-width: 0;
@@ -54,6 +59,9 @@
   gap: 12px;
 }
 .library-list .doc-name > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   min-width: 0;
 }
 .library-list .doc-name b {
@@ -64,7 +72,7 @@
 .library-list .doc-name > .anticon {
   flex: none;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   font-size: 20px;
   background: #edf5f8;
   color: #416781;
@@ -106,6 +114,9 @@
   overflow-wrap: anywhere;
   padding-right: 24px;
 }
+.library-list .ant-table-row .ant-btn-link {
+  height: 32px;
+}
 /* Keep a single set of controls and the same keyboard order at every width. */
 @container library (max-width: 780px) {
   .library-list .ant-table-content > table,
@@ -124,7 +135,7 @@
   }
   .library-list .ant-table-tbody > tr.ant-table-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     align-items: start;
     gap: 12px;
     padding: 16px 0 12px;
@@ -153,8 +164,8 @@
     margin-right: 6px;
     color: var(--muted);
   }
-  .library-list .ant-btn-link {
-    min-height: 36px;
+  .library-list .ant-table-row .ant-btn-link {
+    min-height: var(--tap-target);
   }
   .library-list .ant-pagination {
     justify-content: center;
@@ -162,7 +173,7 @@
 }
 @container library (max-width: 580px) {
   .document-filters {
-    width: 100%;
+    flex-basis: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .document-filters .ant-input-affix-wrapper {
@@ -170,6 +181,21 @@
   }
   .library-panel .document-toolbar > .ant-btn {
     width: 100%;
+  }
+  .library-panel .ant-tabs-tab + .ant-tabs-tab {
+    margin-inline-start: var(--sp-4);
+  }
+}
+@container library (max-width: 398px) {
+  .library-list .ant-table-tbody > tr.ant-table-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+  .library-list .document-validity {
+    text-align: left;
+  }
+  .library-panel .ant-tabs-tab {
+    font-size: 14px;
   }
 }
 
@@ -195,33 +221,15 @@
 .library-panel .ant-tag {
   border-radius: 8px;
 }
-.library-list .ant-table-row .ant-btn-link {
-  height: 32px;
-}
 .library-dialog .ant-upload-wrapper .ant-upload-drag {
   background: var(--tint);
   border-radius: 16px;
-}
-@container library (max-width: 780px) {
-  .library-panel .document-filters {
-    width: 100%;
-  }
-  .library-list .ant-table-row .ant-btn-link {
-    height: 36px;
-  }
 }
 
 .library-panel .library-title .ant-select-selection-item {
   font-size: 18px;
   font-weight: 620;
   letter-spacing: -0.01em;
-}
-.library-panel .library-title > span {
-  font-variant-numeric: tabular-nums;
-}
-.library-panel .library-list .doc-name > div {
-  display: grid;
-  justify-items: start;
 }
 .library-list .ant-table-tbody tr:hover .doc-name b {
   color: var(--accent-ink);

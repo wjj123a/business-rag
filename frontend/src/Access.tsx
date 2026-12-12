@@ -3,47 +3,43 @@ import { useEffect, useState } from 'react'
 import { Alert, App, Button, Form, Input } from 'antd'
 import { ArrowLeftOutlined, LockOutlined, UserOutlined } from '@ant-design/icons'
 import { api, messageOf, publicAsset, saveToken, type User } from './api'
+import { navigate, useAddress } from './navigation'
 
 type Credentials = { username: string; password: string; confirm?: string }
-const registering = () => location.hash === '#/register'
 
 export default function Access({ enter, reason }: { enter: (user: User) => void; reason: string }) {
   const { message } = App.useApp()
-  const [register, setRegister] = useState(registering)
+  const { hash } = useAddress()
+  const register = hash === '#/register'
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(reason)
   const action = register ? 'register' : 'login'
   const title = register ? '注册商知账号' : '登录工作台'
 
   useEffect(() => {
-    const change = () => {
-      setRegister(registering())
-      setError('')
-    }
-    window.addEventListener('hashchange', change)
-    return () => window.removeEventListener('hashchange', change)
-  }, [])
-  useEffect(() => {
     document.title = title + ' · 商知'
-  }, [title])
+    setError(reason)
+  }, [title, reason])
 
   async function submit({ username, password }: Credentials) {
     if (pending) return
     setPending(true)
     setError('')
+    const submittedAt = location.href
     try {
       const result = await api<{ token: string; user: User }>(action, 'POST', {
         username: username.trim(),
         password,
       })
+      if (submittedAt !== location.href) return
       saveToken(result.token)
       if (register) {
-        history.replaceState(null, '', '#/chat')
+        navigate('#/chat', true)
         message.success('店铺已创建。到「商品与库存」查看商城，或到「知识库管理」查看示例文档。', 5)
       }
       enter(result.user)
     } catch (e) {
-      setError(messageOf(e))
+      if (submittedAt === location.href) setError(messageOf(e))
     } finally {
       setPending(false)
     }

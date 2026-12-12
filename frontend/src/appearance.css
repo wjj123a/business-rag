@@ -7,6 +7,12 @@
   --sp-6: 24px;
   --sp-7: 28px;
   --sp-8: 32px;
+  --page-gutter: clamp(20px, 3vw, 64px);
+  --panel-pad: clamp(16px, 2vw, 28px);
+  --radius-panel: 20px;
+  --radius-control: 12px;
+  --tap-target: 40px;
+  --focus-ring: 3px solid var(--accent);
   --font: 'Noto Sans SC Variable', 'Noto Sans SC', 'Source Han Sans SC', sans-serif;
   --ink: #192f40;
   --muted: #566d7c;
@@ -87,8 +93,67 @@ body {
   cursor: pointer;
 }
 :where(button, a, input, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--accent);
+  outline: var(--focus-ring);
   outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  :root {
+    --page-gutter: clamp(12px, 4vw, 20px);
+    --radius-panel: 16px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  :root {
+    --tap-target: 44px;
+  }
+}
+:is(.xh, .shell) .jump-content {
+  border: 0;
+  position: fixed;
+  z-index: 1010;
+  top: max(12px, env(safe-area-inset-top));
+  left: var(--page-gutter);
+  padding: 12px 20px;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--accent-ink);
+  box-shadow: var(--lift);
+  transform: translateY(calc(-100% - 100px));
+}
+:is(.xh, .shell) .jump-content:focus {
+  transform: none;
+  outline: var(--focus-ring);
+}
+main[data-content]:focus {
+  outline: none;
+}
+.route-failure {
+  box-sizing: border-box;
+  width: min(calc(100% - var(--page-gutter) * 2), 34rem);
+  margin: clamp(24px, 12vh, 120px) auto;
+  border-radius: var(--radius-panel);
+  padding: var(--panel-pad);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.route-failure p {
+  color: var(--muted);
+  margin: var(--sp-3) 0;
+}
+.route-failure button:not(.ant-btn) {
+  border: 0;
+  padding: 0 var(--sp-5);
+  border-radius: var(--radius-control);
+  min-height: var(--tap-target);
+  background: var(--accent-ink);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.route-failure a {
+  display: inline-block;
+  padding: 12px 16px;
+  color: var(--accent-ink);
 }
 :where(button:not(:disabled)):active {
   scale: 0.975;

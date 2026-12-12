@@ -111,10 +111,15 @@ export function Appearance() {
     }
   }, [show])
   useEffect(() => {
+    if (!show) return
     const close = () => setShow(false)
     window.addEventListener('hashchange', close)
-    return () => window.removeEventListener('hashchange', close)
-  }, [])
+    window.addEventListener('popstate', close)
+    return () => {
+      window.removeEventListener('hashchange', close)
+      window.removeEventListener('popstate', close)
+    }
+  }, [show])
   return (
     <>
       <button

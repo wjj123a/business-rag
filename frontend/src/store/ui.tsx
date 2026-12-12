@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Loading, type LoadingVariant } from '../Loading'
 import { money, type Amounts } from './shop'
 const icons = {
   compass: (
@@ -122,11 +123,22 @@ export function Brand({ href = '#/' }: { href?: string }) {
     </a>
   )
 }
-export function State({ error, retry }: { error?: string; retry?: () => void }) {
+export function State({
+  error,
+  retry,
+  variant,
+  label,
+}: {
+  error?: string
+  retry?: () => void
+  variant?: LoadingVariant
+  label?: string
+}) {
+  if (!error) return <Loading variant={variant} label={label} />
   return (
-    <section className="notice" role={error ? 'alert' : 'status'}>
-      {error || '正在加载…'}
-      {error && retry && (
+    <section className="notice" role="alert">
+      {error}
+      {retry && (
         <button className="btn outline" onClick={retry}>
           重试
         </button>
@@ -234,7 +246,8 @@ export function Dialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close while the dialog is still connected so the browser restores focus.
+  useLayoutEffect(() => {
     const el = ref.current!
     const trigger = document.activeElement?.getBoundingClientRect()
     el.showModal()

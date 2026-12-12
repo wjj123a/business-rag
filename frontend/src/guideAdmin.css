@@ -1,5 +1,5 @@
 .ga .panel {
-  padding: var(--sp-2) var(--sp-6) var(--sp-5);
+  padding: var(--sp-2) var(--panel-pad) var(--sp-5);
 }
 .ga .ant-alert {
   margin-bottom: var(--sp-4);
@@ -31,7 +31,7 @@
 }
 .ga-run .agent-trace[open] {
   background: var(--tint);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   padding: var(--sp-2) var(--sp-4) var(--sp-4);
 }
 .ga-request p {
@@ -63,7 +63,7 @@
   margin: var(--sp-1) 0 var(--sp-5);
 }
 .ga-toolbar .ant-input-affix-wrapper {
-  width: min(100%, 460px);
+  width: min(100%, 36rem);
   margin-right: auto;
 }
 .ga-row {
@@ -101,6 +101,7 @@
 }
 .ga-row > .ant-space {
   justify-content: flex-end;
+  max-width: 100%;
 }
 .ga-row h3 {
   font-weight: 600;
@@ -109,6 +110,7 @@
 }
 .ga-text {
   line-height: 1.7;
+  max-width: 64em;
   white-space: pre-wrap;
   max-height: 192px;
   overflow: auto;
@@ -175,13 +177,15 @@
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
 }
 .ga-chunks button {
   background: var(--tint);
   color: var(--ink);
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
   border: 1px solid transparent;
   padding: var(--sp-3) var(--sp-4);
   line-height: 1.6;
@@ -215,9 +219,6 @@
   }
 }
 @media (max-width: 780px) {
-  .ga .panel {
-    padding-inline: var(--sp-4);
-  }
   .ga-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);

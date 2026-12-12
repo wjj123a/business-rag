@@ -128,7 +128,7 @@ export function client(code: string) {
   function expire() {
     // Keep the checkout key for the same buyer to retry after re-authentication.
     sessionStorage.removeItem(key + 'token')
-    window.dispatchEvent(new Event('xinghe-expired'))
+    window.dispatchEvent(new CustomEvent('xinghe-expired', { detail: code }))
   }
   function draft(): Draft | null {
     try {
@@ -141,7 +141,12 @@ export function client(code: string) {
     if (d) sessionStorage.setItem(key + 'checkout', JSON.stringify(d))
     else sessionStorage.removeItem(key + 'checkout')
   }
-  async function request<T>(url: string, method = 'GET', data?: unknown): Promise<T> {
+  async function request<T>(
+    url: string,
+    method = 'GET',
+    data?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const t = token()
     const headers: Record<string, string> = {}
     if (t && url != '/login' && url != '/register') headers.Authorization = 'Bearer ' + t
@@ -151,13 +156,16 @@ export function client(code: string) {
       r = await fetch(root + url, {
         method,
         headers,
+        signal,
         body: JSON.stringify(data),
         cache: 'no-store',
       })
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) throw error
       throw new Error('网络连接失败，请检查网络后重试')
     }
     const body = await r.json().catch(() => null)
+    signal?.throwIfAborted()
     if (!r.ok) {
       if (r.status === 401 && headers.Authorization && t === token()) {
         expire()
@@ -178,28 +186,38 @@ export function client(code: string) {
   return { code, save, expire, token, draft, setDraft, request }
 }
 export type Client = ReturnType<typeof client>
-export function useData<T>(api: Client, path: string | null) {
+export function useData<T>(api: Client, path: string | null, { retainOnRefresh = false } = {}) {
   const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
+  const [result, setResult] = useState<{
+    scope: string
+    revision: number
+    data?: T
+    error?: string
+  }>()
   const reload = useCallback(() => setRevision((v) => v + 1), [])
-  const key = path + '|' + revision + '|' + api.token()
+  // Only a refresh of this exact shop, resource and session may keep previous rows.
+  const scope = JSON.stringify([api.code, path, api.token()])
   useEffect(() => {
     if (path === null) return
-    let current = true
-    api.request<T>(path).then(
+    const abort = new AbortController()
+    api.request<T>(path, 'GET', undefined, abort.signal).then(
       (data) => {
-        if (current) setResult({ key, data })
+        if (!abort.signal.aborted) setResult({ scope, revision, data })
       },
       (e) => {
-        if (current) setResult({ key, error: errorText(e) })
+        if (!abort.signal.aborted) setResult({ scope, revision, error: errorText(e) })
       },
     )
-    return () => {
-      current = false
-    }
-  }, [api, path, key])
-  const active = result?.key === key ? result : undefined
-  return { data: active?.data, error: active?.error, reload, loading: path !== null && !active }
+    return () => abort.abort()
+  }, [api, path, scope, revision])
+  const active = result?.scope === scope ? result : undefined
+  const loading = path !== null && active?.revision !== revision
+  return {
+    data: loading && !retainOnRefresh ? undefined : active?.data,
+    error: loading ? undefined : active?.error,
+    reload,
+    loading,
+  }
 }
 export function browse(category = '', query = '', sort = '') {
   const args = new URLSearchParams()

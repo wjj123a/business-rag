@@ -1,3 +1,6 @@
+.page.tk {
+  container: tickets / inline-size;
+}
 .tk {
   color: var(--ink);
 }
@@ -42,11 +45,12 @@
 .tk-metrics > button {
   min-width: 0;
   display: grid;
+  overflow-wrap: anywhere;
   gap: var(--sp-2);
   padding: var(--sp-5);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
   color: var(--ink);
   text-align: left;
@@ -59,7 +63,7 @@
   font-variant-numeric: tabular-nums;
 }
 .tk-shortcuts > button {
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: 'icon label' 'icon count';
   align-items: center;
   gap: var(--sp-1) var(--sp-4);
@@ -108,7 +112,7 @@
   align-content: center;
   justify-items: center;
 }
-@media (min-width: 961px) {
+@container tickets (width > 784px) {
   .tk-work:has(.tk-empty-detail) {
     align-self: stretch;
     display: grid;
@@ -118,16 +122,17 @@
 .tk-queue .ant-empty {
   margin-block: var(--sp-8);
 }
-@media (min-width: 961px) {
+@container tickets (width > 784px) {
   .tk-board.tk-no-matches {
     grid-template-columns: minmax(0, 1fr);
   }
   .tk-no-matches .tk-queue {
     display: grid;
-    grid-template-columns: minmax(240px, 460px) minmax(300px, 360px);
+    grid-template-columns: minmax(240px, 40rem) minmax(300px, 400px);
+    justify-content: space-between;
     align-items: center;
     gap: var(--sp-3);
-    padding: var(--sp-6);
+    padding: var(--panel-pad);
   }
   .tk-no-matches .tk-filters {
     margin: 0;
@@ -159,7 +164,7 @@
 }
 .tk-board .tk-queue {
   padding: var(--sp-4);
-  max-height: calc(100dvh - 106px);
+  max-height: max(280px, calc(100dvh - var(--header) - var(--sp-7)));
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -250,6 +255,8 @@
 }
 .tk-original summary {
   cursor: pointer;
+  min-height: var(--tap-target);
+  padding-block: var(--sp-2);
   color: var(--accent-ink);
 }
 .tk-original p,
@@ -268,6 +275,7 @@
 }
 .tk-sale {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-3);
   margin-top: var(--sp-5);
   border: 0;
@@ -339,6 +347,7 @@
 }
 .tk-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-5);
   overflow-wrap: anywhere;
 }
@@ -350,6 +359,7 @@
 }
 .tk-form > label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
 }
 .tk-form .ant-select {
@@ -389,7 +399,7 @@
   color: var(--accent-ink);
   white-space: nowrap;
 }
-@media (min-width: 1560px) {
+@container tickets (min-width: 1240px) {
   .tk-board {
     grid-template-columns: minmax(420px, 31%) minmax(0, 1fr);
   }
@@ -397,7 +407,7 @@
     padding: var(--sp-7) var(--sp-8);
   }
 }
-@media (max-width: 1130px) {
+@container tickets (max-width: 875px) {
   .tk-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3);
@@ -410,7 +420,7 @@
     gap: var(--sp-3);
   }
 }
-@media (max-width: 960px) {
+@container tickets (max-width: 784px) {
   .tk-board,
   .tk-analysis {
     grid-template-columns: minmax(0, 1fr);
@@ -422,6 +432,7 @@
   }
   .tk .tk-back {
     display: inline-flex;
+    min-height: var(--tap-target);
     padding: 0;
     margin-bottom: var(--sp-5);
   }
@@ -433,7 +444,7 @@
     color: var(--ink);
   }
 }
-@media (max-width: 560px) {
+@container tickets (max-width: 560px) {
   .tk-shortcuts > button > .anticon {
     display: none;
   }

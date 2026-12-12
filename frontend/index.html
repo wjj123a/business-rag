@@ -11,33 +11,43 @@
         }
       }
       .app-start {
+        box-sizing: border-box;
         min-height: 100dvh;
         display: grid;
         place-content: center;
         justify-items: center;
         gap: 16px;
+        padding: 24px;
+        text-align: center;
+        color: var(--ink, CanvasText);
+        background: var(--sky, Canvas);
         font:
-          15px 'Noto Sans SC',
+          15px/1.6 system-ui,
           sans-serif;
       }
-      .app-start path {
-        transform-origin: center;
-        animation: join 1.2s ease-in-out infinite alternate;
+      .app-start .preview {
+        display: grid;
+        gap: 12px;
+        width: min(68vw, 300px);
       }
-      .app-start path + path {
-        animation-direction: alternate-reverse;
+      .app-start .preview i {
+        height: 10px;
+        border-radius: 8px;
+        background: currentColor;
+        opacity: 0.1;
       }
-      @keyframes join {
-        from {
-          transform: translateX(-4px);
+      .app-start .preview i:last-child {
+        width: 65%;
+        justify-self: center;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .app-start .preview {
+          animation: app-wait 1.3s ease-in-out infinite alternate;
         }
-        to {
-          transform: translateX(4px);
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .app-start path {
-          animation: none;
+        @keyframes app-wait {
+          to {
+            opacity: 0.4;
+          }
         }
       }
     </style>
@@ -46,11 +56,13 @@
   </head>
   <body style="margin: 0">
     <div id="root">
-      <div class="app-start" role="status">
+      <div class="app-start" role="status" aria-atomic="true">
         <svg width="52" height="44" viewBox="0 0 52 44" aria-hidden="true">
           <path d="M4 23 19 7l15 16-15 15Z" fill="#148381" />
-          <path d="M18 23 33 7l15 16-15 15Z" fill="#61baca" opacity=".72" /></svg
-        >正在加载…
+          <path d="M18 23 33 7l15 16-15 15Z" fill="#61baca" opacity=".72" />
+        </svg>
+        正在加载…
+        <div class="preview" aria-hidden="true"><i></i><i></i></div>
       </div>
     </div>
     <script type="module" src="/src/entry.tsx"></script>

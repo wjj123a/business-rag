@@ -1,57 +1,5 @@
-/* Keep the chat surface opaque enough for long answers. Only the history rail
-   and the launcher borrow the background underneath the shop. */
+/* The conversation and its tools load only when the customer opens support. */
 .xh {
-  .gd-launch {
-    position: fixed;
-    right: max(var(--sp-6), env(safe-area-inset-right));
-    bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
-    z-index: 8;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: 8px 20px 8px 8px;
-    border-radius: 40px;
-    font-size: 14px;
-    color: var(--ink);
-    font-weight: 600;
-    background-color: color-mix(in srgb, var(--surface) 84%, transparent);
-    box-shadow:
-      0 4px 12px #1026410d,
-      0 12px 32px #10264124;
-  }
-  .gd-mark {
-    display: inline-grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    flex: none;
-    border-radius: 50%;
-    color: var(--accent-ink);
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  }
-  .gd-launch .gd-mark,
-  .gd-send {
-    color: var(--on-accent);
-    background: var(--accent-ink);
-  }
-  .guide-detail {
-    margin-top: var(--sp-5);
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    padding: var(--sp-4);
-    color: var(--accent-ink);
-    background: var(--tint);
-    border-radius: 16px;
-    font-weight: 600;
-  }
-  .guide-detail span {
-    margin-left: auto;
-    font-size: 13px;
-    color: var(--muted);
-    font-weight: 400;
-  }
   dialog.gd-drawer {
     position: fixed;
     inset: 16px 16px 16px auto;
@@ -88,7 +36,7 @@
   .gd-full {
     height: 100dvh;
     width: 100%;
-    --gutter: clamp(24px, 3vw, 56px);
+    --gutter: var(--page-gutter);
     --feed: clamp(768px, 68vw, 1320px);
   }
   .gd-side {
@@ -109,9 +57,25 @@
     border-bottom: 1px solid var(--line);
   }
   .gd-head .icon {
-    width: 36px;
-    height: 36px;
+    width: var(--tap-target);
+    height: var(--tap-target);
     flex: none;
+  }
+  .tk-head-link {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex: none;
+    padding: 8px 12px;
+    min-height: var(--tap-target);
+    border-radius: 24px;
+    font-size: 14px;
+    font-weight: 500;
+    background: var(--tint);
+  }
+  .tk-head-link:hover {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
   }
   .gd-back {
     display: flex;
@@ -120,6 +84,8 @@
     margin-right: var(--sp-4);
     color: var(--muted);
     font-size: 14px;
+    min-height: var(--tap-target);
+    flex: none;
   }
   .gd-back:hover {
     color: var(--accent-ink);
@@ -132,6 +98,9 @@
   .gd-name b {
     font-size: 16px;
     font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .gd-name small {
     font-size: 12px;
@@ -152,6 +121,8 @@
     backdrop-filter: blur(var(--blur));
     isolation: isolate;
     position: relative;
+    overflow-wrap: anywhere;
+    overflow-y: auto;
   }
   .gd-history::before {
     content: '';
@@ -183,7 +154,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     flex: 1;
-    min-height: 0;
+    min-height: 80px;
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
@@ -205,7 +176,10 @@
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr);
     gap: var(--sp-1) var(--sp-2);
-    border-radius: 12px;
+    border-radius: var(--radius-control);
+  }
+  .gd-history-list > button:focus-visible {
+    outline-offset: -3px;
   }
   .gd-history-list > button svg {
     align-self: center;
@@ -274,7 +248,7 @@
     isolation: isolate;
     overflow: hidden;
     padding: var(--sp-6);
-    border-radius: 20px;
+    border-radius: var(--radius-panel);
     background: linear-gradient(
       112deg,
       var(--surface) 12%,
@@ -350,8 +324,7 @@
   .gd-side .gd-welcome > button {
     background: var(--surface);
   }
-  .gd-welcome > button:hover,
-  .guide-detail:hover {
+  .gd-welcome > button:hover {
     background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   }
   .gd-full .gd-welcome {
@@ -392,6 +365,7 @@
     margin-left: auto;
     flex: none;
     color: var(--accent-ink);
+    min-height: var(--tap-target);
   }
   .gd-turn .agent-trace {
     margin: -4px 0 var(--sp-2);
@@ -409,6 +383,7 @@
     border-radius: 16px;
     line-height: 1.7;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     justify-items: start;
     overflow-wrap: anywhere;
@@ -452,12 +427,13 @@
     margin-top: 4px;
   }
   .gd-controls .btn {
-    min-height: 40px;
+    min-height: var(--tap-target);
     padding: 8px 16px;
     font-size: 14px;
   }
   .gd-pref-button {
     display: inline-flex;
+    min-height: var(--tap-target);
     align-items: center;
     gap: 8px;
     border-radius: 20px;
@@ -574,9 +550,9 @@
   .gd-cite {
     display: inline-grid;
     place-items: center;
-    min-width: 21px;
+    min-width: 24px;
     padding-inline: 5px;
-    height: 21px;
+    height: 24px;
     font-size: 12px;
     font-weight: 600;
     margin-inline: 2px;
@@ -620,6 +596,8 @@
   }
   .gd-table {
     overflow: auto;
+    max-width: 100%;
+    overscroll-behavior-x: contain;
     margin-top: 16px;
     border-radius: 8px;
     border: 1px solid var(--line);
@@ -647,7 +625,7 @@
     padding-inline: 8px;
     position: sticky;
     left: 0;
-    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+    background: color-mix(in srgb, var(--accent) 6%, var(--paper));
   }
   .gd-table tr > :not(:first-child) {
     min-width: 116px;
@@ -737,7 +715,7 @@
   }
   .gd-product-actions .btn {
     font-size: 14px;
-    min-height: 40px;
+    min-height: var(--tap-target);
     padding: 8px 12px;
   }
   .gd-product p {
@@ -754,12 +732,15 @@
   }
   .gd-compose {
     flex: none;
+    max-height: 55dvh;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
     padding: 12px var(--gutter) max(16px, env(safe-area-inset-bottom));
     background: transparent;
   }
   .gd-compose form {
     border: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: var(--radius-panel);
     background: var(--surface);
     box-shadow: var(--shadow);
     padding: 16px 16px 12px;
@@ -784,13 +765,16 @@
   .gd-send-row {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 12px;
   }
   .gd-send {
+    color: var(--on-accent);
+    background: var(--accent-ink);
     border-radius: 50%;
-    width: 40px;
-    height: 40px;
+    width: var(--tap-target);
+    height: var(--tap-target);
     display: grid;
     place-items: center;
   }
@@ -817,8 +801,8 @@
   }
   .gd-context .icon {
     margin-left: auto;
-    width: 31px;
-    height: 31px;
+    width: var(--tap-target);
+    height: var(--tap-target);
     flex: none;
   }
   .gd-privacy {
@@ -830,8 +814,6 @@
 }
 
 .xh {
-  --gd-warning: #8b5317;
-  --gd-error: #b4322c;
   .gd-history-list > button:active,
   .gd-welcome > button:active {
     transform: scale(0.986);
@@ -876,11 +858,7 @@
     line-height: 1.55;
   }
 }
-[data-theme='dark'] .xh {
-  --gd-warning: #eec183;
-  --gd-error: #ffa8a4;
-}
-:root[data-reduce-transparency='true'] .xh :is(.gd-history, .gd-launch) {
+:root[data-reduce-transparency='true'] .xh .gd-history {
   background: var(--surface);
   backdrop-filter: none;
 }
@@ -931,14 +909,6 @@
 }
 @media (max-width: 600px) {
   .xh {
-    .gd-launch {
-      right: max(var(--sp-4), env(safe-area-inset-right));
-      bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
-      padding: 8px;
-    }
-    .gd-launch > span:not(.gd-mark) {
-      display: none;
-    }
     dialog.gd-drawer {
       inset: 0;
       width: 100%;
@@ -969,15 +939,18 @@
       font-size: 14px;
     }
     .gd-head .icon,
-    .gd-head .craft-settings {
-      width: 36px;
-      height: 40px;
+    .gd-head .craft-settings,
+    .tk-head-link,
+    .gd-back {
+      width: var(--tap-target);
+      height: var(--tap-target);
+      justify-content: center;
     }
     .gd-back {
-      margin-right: 8px;
-      min-height: 40px;
+      margin-right: 0;
     }
-    .gd-back span {
+    .gd-back span,
+    .tk-head-link span {
       display: none;
     }
     .gd-full .gd-scene,
@@ -1015,7 +988,6 @@
     }
     .gd-send-row {
       gap: 4px;
-      flex-wrap: wrap;
     }
     .gd-send-row small {
       font-size: 12px;
@@ -1043,23 +1015,36 @@
   }
 }
 @media (max-width: 374px) {
+  .xh .gd-head :is(.gd-back, .icon, .tk-head-link, .craft-settings) {
+    width: 40px;
+  }
   .xh .gd-head .gd-mark {
     display: none;
   }
   .xh .gd-head .gd-name {
     margin-left: 0;
   }
-  .xh .gd-send-row small {
-    flex-basis: 100%;
-  }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) {
   .xh .gd-compose {
-    max-height: 46dvh;
-    overflow: auto;
+    max-height: 54dvh;
+    padding-block: var(--sp-2) max(8px, env(safe-area-inset-bottom));
+  }
+  .xh .gd-compose form {
+    padding-block: var(--sp-2);
+  }
+  .xh .gd-compose textarea {
+    height: 1.5em;
   }
   .xh .gd-head {
     padding-block: 4px;
+  }
+  .xh .gd-history {
+    padding-block: var(--sp-3);
+    gap: var(--sp-2);
+  }
+  .xh .gd-history .brand {
+    margin-bottom: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

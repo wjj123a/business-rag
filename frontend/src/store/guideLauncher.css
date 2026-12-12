@@ -1,0 +1,82 @@
+/* Loaded alongside the storefront. Conversation styles are requested on first use. */
+.xh {
+  .gd-launch {
+    position: fixed;
+    right: max(var(--sp-6), env(safe-area-inset-right));
+    bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+    z-index: 8;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 8px 20px 8px 8px;
+    border-radius: 40px;
+    font-size: 14px;
+    color: var(--ink);
+    font-weight: 600;
+    background-color: color-mix(in srgb, var(--surface) 84%, transparent);
+    box-shadow:
+      0 4px 12px #1026410d,
+      0 12px 32px #10264124;
+  }
+  /* Keep the launcher in the footer on pages with purchase and reply controls. */
+  main:has(.split, .detail-page, .tk-thread) ~ .gd-launch {
+    position: absolute;
+  }
+  .gd-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 50%;
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+  .gd-launch .gd-mark {
+    color: var(--on-accent);
+    background: var(--accent-ink);
+  }
+  .gd-launch[aria-busy='true'] {
+    opacity: 1;
+    cursor: progress;
+  }
+  .gd-launch[aria-busy='true'] .gd-mark svg {
+    display: none;
+  }
+  .gd-launch[aria-busy='true'] .gd-mark::after {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+  }
+}
+:root[data-reduce-transparency='true'] .xh .gd-launch {
+  background: var(--surface);
+  backdrop-filter: none;
+}
+@media (max-width: 780px) {
+  .xh {
+    .gd-launch {
+      /* The sticky header keeps support within reach while the grid scrolls. */
+      position: absolute;
+      right: max(var(--sp-4), env(safe-area-inset-right));
+      bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+      padding: 8px;
+    }
+    .gd-launch > span:not(.gd-mark) {
+      display: none;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xh .gd-launch[aria-busy='true'] .gd-mark::after {
+    animation: gd-connect 800ms linear infinite;
+  }
+}
+@keyframes gd-connect {
+  to {
+    transform: rotate(1turn);
+  }
+}

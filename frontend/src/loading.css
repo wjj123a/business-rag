@@ -1,0 +1,160 @@
+/* Keep the announcement outside the busy subtree so it is spoken immediately. */
+.ui-loading {
+  --sk-fill: color-mix(in srgb, var(--muted) 15%, transparent);
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+:where(.xh > main, .ant-app) > .ui-loading {
+  padding: var(--panel-pad) var(--page-gutter);
+}
+.xh > .ui-loading-chat {
+  min-height: 100dvh;
+  padding: var(--panel-pad) var(--page-gutter);
+}
+.ui-loading .sk-label {
+  position: absolute;
+  z-index: 1;
+  inset: min(30%, 96px) auto auto 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: max-content;
+  max-width: 94%;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ui-loading .sk-label::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.ui-loading .sk-layout {
+  pointer-events: none;
+}
+.ui-loading i {
+  display: block;
+  min-width: 0;
+  height: 12px;
+  border-radius: 8px;
+  background: var(--sk-fill);
+}
+.ui-loading .sk-copy {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  gap: var(--sp-3);
+}
+.ui-loading .sk-copy i:last-child {
+  width: 60%;
+}
+.ui-loading .sk-title {
+  height: 24px;
+  width: 52%;
+}
+.ui-loading .sk-action,
+.ui-loading .sk-field {
+  height: var(--tap-target);
+  border-radius: var(--radius-control);
+}
+.ui-loading .sk-action {
+  background: var(--accent-soft);
+}
+.ui-loading :is(.sk-card, .sk-layout > .sk-copy) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.ui-loading .sk-layout > .sk-copy {
+  padding: var(--panel-pad);
+  min-height: 168px;
+}
+.ui-loading .sk-card .sk-copy {
+  padding: var(--sp-4);
+}
+.ui-loading .sk-photo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0;
+}
+.ui-loading-detail .sk-photo {
+  max-height: 78dvh;
+  border-radius: var(--radius-panel);
+}
+.ui-loading-detail .sk-copy,
+.ui-loading-form .sk-copy {
+  gap: var(--sp-6);
+}
+.ui-loading-form .sk-copy {
+  max-width: 472px;
+  margin: 10dvh auto 0;
+}
+.ui-loading-chat .sk-layout > .sk-copy {
+  max-width: 880px;
+  margin-inline: auto;
+  padding-block: 8dvh;
+}
+.ui-loading-chat .sk-field {
+  margin-top: clamp(48px, 26dvh, 300px);
+}
+.ui-loading .sk-copy .sk-field:last-child {
+  width: 100%;
+  height: 80px;
+}
+.ui-loading .sk-row {
+  display: grid;
+  grid-template-columns: var(--tap-target) minmax(0, 3fr) 1fr 1fr 16%;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--panel-pad);
+  align-items: center;
+}
+.ui-loading .sk-row + .sk-row {
+  border-top: 1px solid var(--line);
+}
+.ui-loading .sk-thumb {
+  height: var(--tap-target);
+}
+
+@media (min-width: 931px) {
+  /* Follow the live catalog grid, including its wide-screen column count. */
+  .xh .ui-loading-catalog .grid {
+    grid-template-rows: auto;
+    grid-auto-rows: 0;
+    row-gap: 0;
+    overflow: hidden;
+  }
+}
+@media (max-width: 700px) {
+  .ui-loading .sk-row {
+    grid-template-columns: var(--tap-target) minmax(0, 1fr) 23%;
+    gap: var(--sp-3);
+    padding-inline: var(--sp-3);
+  }
+  .ui-loading .sk-row > i:not([class]) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-loading .sk-layout {
+    animation: loading-breathe 1.3s ease-in-out infinite alternate;
+  }
+  @keyframes loading-breathe {
+    to {
+      opacity: 0.56;
+    }
+  }
+}

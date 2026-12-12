@@ -1,4 +1,5 @@
 .mc .panel {
+  container: merchant-list / inline-size;
   overflow: hidden;
   padding: 0;
 }
@@ -9,9 +10,9 @@
   align-items: center;
   gap: var(--sp-4);
   margin: 0 0 var(--sp-5);
-  padding: var(--sp-5) var(--sp-6);
+  padding: var(--sp-5) var(--panel-pad);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--radius-panel);
   background:
     linear-gradient(105deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 52%),
     var(--paper);
@@ -68,10 +69,10 @@
 }
 .mc-controls {
   flex-wrap: wrap;
-  padding: var(--sp-5) var(--sp-6) var(--sp-4);
+  padding: var(--sp-5) var(--panel-pad) var(--sp-4);
 }
 .mc-controls .ant-input-affix-wrapper {
-  width: min(46%, 480px);
+  width: min(46%, 40rem);
 }
 .mc-controls .ant-select {
   min-width: 152px;
@@ -80,7 +81,7 @@
   margin-left: auto;
 }
 .mc-tabs {
-  padding: 0 var(--sp-6) var(--sp-4);
+  padding: 0 var(--panel-pad) var(--sp-4);
   flex-wrap: wrap;
   gap: var(--sp-1);
 }
@@ -133,12 +134,12 @@
 }
 .mc-table :is(th, td):first-child {
   width: 28%;
-  padding-left: var(--sp-6);
+  padding-left: var(--panel-pad);
 }
 .mc-table :is(th, td):last-child {
   text-align: right;
-  width: 136px;
-  padding-right: var(--sp-6);
+  width: calc(116px + var(--panel-pad));
+  padding-right: var(--panel-pad);
 }
 .mc-table td:nth-child(3) {
   font-weight: 550;
@@ -153,7 +154,7 @@
   width: 64px;
   height: 64px;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--tint);
   flex: none;
 }
@@ -179,7 +180,7 @@
 }
 .mc-pagination {
   justify-content: flex-end;
-  padding: var(--sp-4) var(--sp-6);
+  padding: var(--sp-4) var(--panel-pad);
   border-top: 1px solid var(--line);
 }
 .mc-between,
@@ -193,6 +194,7 @@
 .mc-edit,
 .mc-footer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-5);
 }
 .mc-footer {
@@ -207,6 +209,7 @@
 }
 .mc-edit label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
   font-size: 14px;
 }
@@ -218,7 +221,7 @@
 }
 .mc-variant {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: var(--sp-4);
   border-top: 1px solid var(--line);
@@ -257,7 +260,8 @@
   margin-block: var(--sp-8);
 }
 
-@media (max-width: 1080px) {
+/* Follow the available table width when the navigation rail opens or folds. */
+@container merchant-list (max-width: 880px) {
   .mc-table,
   .mc-table tbody {
     display: block;
@@ -281,7 +285,7 @@
     align-items: start;
     gap: var(--sp-3) var(--sp-4);
     background: var(--surface);
-    padding: var(--sp-5);
+    padding: var(--panel-pad);
   }
   .mc-table tbody tr td,
   .mc-table tbody tr td:first-child,
@@ -312,6 +316,27 @@
     margin-bottom: 4px;
   }
 }
+@container merchant-list (max-width: 600px) {
+  .mc-controls .ant-input-affix-wrapper {
+    width: 100%;
+  }
+  .mc-controls:not(:has(.ant-select)) .ant-input-affix-wrapper {
+    min-width: 0;
+    flex: 1;
+  }
+  .mc-controls .ant-select {
+    min-width: 0;
+    flex: 1;
+  }
+  .mc-tabs button {
+    padding: 8px;
+    min-height: var(--tap-target);
+  }
+  .mc-pagination {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+}
 @media (max-width: 660px) {
   .mc-overview {
     gap: 8px;
@@ -333,30 +358,8 @@
     margin-inline-start: 0;
     gap: var(--sp-1);
   }
-  .mc-controls,
-  .mc-tabs {
-    padding-inline: var(--sp-4);
-  }
-  .mc-controls .ant-input-affix-wrapper {
-    width: 100%;
-  }
-  .mc-controls:not(:has(.ant-select)) .ant-input-affix-wrapper {
-    min-width: 0;
-    flex: 1;
-  }
-  .mc-controls .ant-select {
-    min-width: 0;
-    flex: 1;
-  }
-  .mc-tabs button {
-    padding: 8px;
-  }
-  .mc-pagination {
-    justify-content: center;
-    padding-inline: 4px;
-  }
   .mc-variant {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mc-variant > div {
     grid-column: 1/-1;

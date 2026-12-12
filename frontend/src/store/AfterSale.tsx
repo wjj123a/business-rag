@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import './tickets.css'
 import { date, errorText, money, returning, returnStates, type AfterSale, type Order } from './shop'
 import { useStore } from './session'
 import { ticketLink } from './Tickets'

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://example.invalid/rag/#/register"}
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from 'antd'
 import Access from '../src/Access'
 import { token } from '../src/api'
+import { navigate } from '../src/navigation'
 
 beforeEach(() => {
   history.replaceState(null, '', '#/register')
@@ -79,9 +80,15 @@ it('validates registration, handles duplicate names and signs in without sending
   fill('设置密码，至少 12 个字符', 'short')
   fill('再次输入密码', 'different')
   submit()
-  await screen.findByText('两次输入的密码不一致')
-  expect(screen.getByText(/用户名限 1/)).toBeTruthy()
-  expect(screen.getByText('密码长度为 12 至 256 个字符')).toBeTruthy()
+  // Each Ant Design field publishes its validation result asynchronously.
+  await waitFor(
+    () => {
+      expect(screen.getByText('两次输入的密码不一致')).toBeTruthy()
+      expect(screen.getByText(/用户名限 1/)).toBeTruthy()
+      expect(screen.getByText('密码长度为 12 至 256 个字符')).toBeTruthy()
+    },
+    { timeout: 4000 },
+  )
   expect(requests).toHaveLength(0)
   fill('输入用户名', 'taken')
   fill('设置密码，至少 12 个字符', 'sample-password')
@@ -100,4 +107,29 @@ it('validates registration, handles duplicate names and signs in without sending
   })
   expect(token()).toBe('registered')
   expect(location.hash).toBe('#/chat')
+}, 20000)
+
+it('ignores a late merchant login response after navigating to registration', async () => {
+  const enter = vi.fn()
+  let resolve!: (response: Response) => void
+  const reply = new Promise<Response>((done) => {
+    resolve = done
+  })
+  const fetch = vi.fn(() => reply)
+  vi.stubGlobal('fetch', fetch)
+  history.replaceState(null, '', '#/orders')
+  render(
+    <App>
+      <Access enter={enter} reason="" />
+    </App>,
+  )
+  fill('输入用户名', 'test-shop')
+  fill('输入密码', 'test-only')
+  fireEvent.submit(document.querySelector('form')!)
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1), { timeout: 4000 })
+  act(() => navigate('#/register'))
+  await act(async () => resolve(Response.json({ token: 'stale', user: { username: 'test-shop' } })))
+  expect(screen.getByText('注册商知账号')).toBeTruthy()
+  expect(enter).not.toHaveBeenCalled()
+  expect(token()).toBeNull()
 }, 20000)

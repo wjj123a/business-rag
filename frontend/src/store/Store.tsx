@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Appearance } from '../Appearance'
 import { Catalog, Detail, SearchBox } from './Catalog'
-import { Auth, Account } from './Customer'
-import { Bag, Checkout } from './Purchase'
-import { OrderDetail, Orders } from './Orders'
-import { Tickets } from './Tickets'
+import { navigate, useAddress } from '../navigation'
+import { PageBoundary, SkipToContent } from '../PageBoundary'
+import { Loading, type LoadingVariant } from '../Loading'
+import { GuideLauncher } from './GuideLauncher'
 import { Context, useStore } from './session'
-import { authAddress, isProtected, readStoreRoute, shopHome } from './customerRoutes'
+import { authAddress, readStoreRoute, shopHome } from './customerRoutes'
 import {
   browse,
   categories,
@@ -21,7 +30,15 @@ import {
 } from './shop'
 import { Brand, Dialog, Empty, Icon, State } from './ui'
 import './store.css'
-import Guide from './Guide'
+
+const Guide = lazy(() => import('./Guide'))
+const Auth = lazy(() => import('./Customer').then((m) => ({ default: m.Auth })))
+const Account = lazy(() => import('./Customer').then((m) => ({ default: m.Account })))
+const Bag = lazy(() => import('./Purchase').then((m) => ({ default: m.Bag })))
+const Checkout = lazy(() => import('./Purchase').then((m) => ({ default: m.Checkout })))
+const Orders = lazy(() => import('./Orders').then((m) => ({ default: m.Orders })))
+const OrderDetail = lazy(() => import('./Orders').then((m) => ({ default: m.OrderDetail })))
+const Tickets = lazy(() => import('./Tickets').then((m) => ({ default: m.Tickets })))
 
 function Header({ page, name }: { page: string; name: string }) {
   const { user, cart, api, openGuide, openLogin } = useStore()
@@ -176,28 +193,42 @@ function Footer() {
     </footer>
   )
 }
-const labels: Record<string, string> = {
-  browse: '全部装备',
-  p: '商品详情',
-  bag: '购物车',
-  orders: '我的订单',
-  account: '我的账户',
-  checkout: '确认订单',
-  login: '顾客登录',
-  register: '注册顾客账号',
-  guide: '智能客服',
-  tickets: '我的工单',
-}
 export default function Store() {
-  const api = useMemo(() => client(storeCode(location.pathname)), [])
-  const [{ hash, auth, next = '#/', home: homeHref }, setRoute] = useState(readStoreRoute)
+  const address = useAddress()
+  const code = storeCode(address.pathname)
+  return <StoreView key={code} code={code} address={address} />
+}
+
+// Reset private state before rendering a different shop, even on history traversal.
+function StoreView({ code, address }: { code: string; address: URL }) {
+  const api = useMemo(() => client(code), [code])
+  const {
+    hash,
+    auth,
+    next,
+    home: homeHref,
+    canonical,
+    title,
+    page,
+    id,
+    gated,
+    query,
+  } = readStoreRoute(address)
   const [loginReason, setLoginReason] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
-  const [path, search] = hash.replace(/^#\/?/, '').split('?')
-  const [storePage, id] = path.split('/')
-  const page = auth || storePage
-  const args = new URLSearchParams(search)
+  const [guideLoaded, setGuideLoaded] = useState(false)
+  const args = new URLSearchParams(query)
   const home = !page
+  const variant: LoadingVariant =
+    auth || page === 'checkout'
+      ? 'form'
+      : page === 'guide'
+        ? 'chat'
+        : home || page === 'browse'
+          ? 'catalog'
+          : id
+            ? 'detail'
+            : 'table'
   const shop = useData<Shop>(api, '')
   const [user, setUser] = useState<User | null>(null),
     [checking, setChecking] = useState(!!api.token()),
@@ -215,35 +246,31 @@ export default function Store() {
     const t = setTimeout(() => setToast(undefined), 4200)
     return () => clearTimeout(t)
   }, [toast])
-  const syncRoute = useCallback(() => {
-    const route = readStoreRoute()
-    setRoute(route)
+  useLayoutEffect(() => {
+    if (canonical) navigate(canonical, true)
+  }, [canonical, address])
+  useEffect(() => {
     setGuideOpen(false)
-    if (route.auth) setToast(undefined)
+    if (auth) setToast(undefined)
     else setLoginReason('')
-  }, [])
-  const navigate = useCallback(
-    (url: string, replace = false) => {
-      if (replace) history.replaceState(null, '', url)
-      else history.pushState(null, '', url)
-      syncRoute()
-    },
-    [syncRoute],
-  )
+  }, [address, auth])
+  const guideReady = useCallback(() => setGuideLoaded(true), [])
   useEffect(() => {
-    window.addEventListener('hashchange', syncRoute)
-    window.addEventListener('popstate', syncRoute)
-    return () => {
-      window.removeEventListener('hashchange', syncRoute)
-      window.removeEventListener('popstate', syncRoute)
-    }
-  }, [syncRoute])
-  useEffect(() => {
-    document.title = (labels[page] ? labels[page] + ' · ' : '') + '星禾户外'
+    document.title = (title ? title + ' · ' : '') + '星禾户外'
     document.documentElement.scrollTop = 0
-  }, [path, page])
+  }, [page, id, title])
+  const cartRequest = useRef<AbortController>()
+  const userRequest = useRef<AbortController>()
+  useEffect(
+    () => () => {
+      cartRequest.current?.abort()
+      userRequest.current?.abort()
+    },
+    [],
+  )
   const refresh = useCallback(() => {
     const seq = ++sequence.current
+    cartRequest.current?.abort()
     if (!api.token()) {
       setCart([])
       setLoadingCart(false)
@@ -251,8 +278,9 @@ export default function Store() {
     }
     setLoadingCart(true)
     setCartError('')
+    cartRequest.current = new AbortController()
     api
-      .request<CartLine[]>('/cart')
+      .request<CartLine[]>('/cart', 'GET', undefined, cartRequest.current.signal)
       .then(
         (rows) => {
           if (seq === sequence.current) setCart(rows)
@@ -270,18 +298,21 @@ export default function Store() {
     if (!token) return
     setChecking(true)
     setSessionError('')
+    userRequest.current?.abort()
+    const controller = new AbortController()
+    userRequest.current = controller
     api
-      .request<User>('/me')
+      .request<User>('/me', 'GET', undefined, controller.signal)
       .then(
         (u) => {
-          if (api.token() === token) setUser(u)
+          if (!controller.signal.aborted && api.token() === token) setUser(u)
         },
         (e) => {
-          if (api.token() === token) setSessionError(errorText(e))
+          if (!controller.signal.aborted && api.token() === token) setSessionError(errorText(e))
         },
       )
       .finally(() => {
-        if (api.token() === token) setChecking(false)
+        if (!controller.signal.aborted && api.token() === token) setChecking(false)
       })
   }, [api])
   const reset = useCallback(() => {
@@ -292,27 +323,27 @@ export default function Store() {
     refresh()
   }, [refresh])
   useEffect(() => {
-    const expired = () => {
+    const expired = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail !== code) return
       reset()
       const current = readStoreRoute()
       setLoginReason('登录已过期，请重新登录')
-      navigate(authAddress(current.home, 'login', current.next || current.hash), true)
+      navigate(authAddress(current.home, 'login', current.auth ? current.next : current.hash), true)
     }
     window.addEventListener('xinghe-expired', expired)
     check()
     return () => window.removeEventListener('xinghe-expired', expired)
-  }, [check, reset, navigate])
+  }, [check, code, reset])
   useEffect(() => {
     if (user && !auth) refresh()
   }, [user, auth, refresh, page])
-  const gated = isProtected(page)
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Wait for the saved session before redirecting. Replace the restricted entry
     // so Back returns to the last public page, not another login prompt.
     if (checking || sessionError) return
     if (gated && !user) navigate(authAddress(homeHref, 'login', hash), true)
     else if (auth && user) navigate(homeHref + (next === '#/' ? '' : next), true)
-  }, [auth, gated, user, checking, sessionError, homeHref, hash, next, navigate])
+  }, [auth, gated, user, checking, sessionError, homeHref, hash, next])
   function signIn(u: User, t: string) {
     if (api.draft()?.owner !== u.id) api.setDraft(null)
     api.save(t)
@@ -362,8 +393,11 @@ export default function Store() {
     location.hash = '#/checkout'
   }
   function content() {
-    if (!shop.data) return <State error={shop.error} retry={shop.reload} />
-    if (checking || sessionError) return <State error={sessionError} retry={check} />
+    if (!shop.data) return <State variant={variant} error={shop.error} retry={shop.reload} />
+    if (checking || sessionError)
+      return (
+        <State variant={variant} label="正在确认登录状态…" error={sessionError} retry={check} />
+      )
     if (page === 'guide') return null
     if (gated && !user) return null
     if (auth) {
@@ -386,9 +420,13 @@ export default function Store() {
       return <Catalog home={home} args={args} key={page + commerceRevision} />
     if (page === 'p' && id) return <Detail id={id} args={args} key={hash + commerceRevision} />
     if (page === 'account') return <Account />
-    if (page === 'tickets') return <Tickets id={id} key={(user?.id || 'guest') + ':' + path} />
+    if (page === 'tickets') return <Tickets id={id} key={(user?.id || 'guest') + ':' + hash} />
     if (page === 'bag')
-      return loadingCart || cartError ? <State error={cartError} retry={refresh} /> : <Bag />
+      return loadingCart || cartError ? (
+        <State variant="table" error={cartError} retry={refresh} />
+      ) : (
+        <Bag />
+      )
     if (page === 'checkout')
       return <Checkout shopName={shop.data.name} commerceRevision={commerceRevision} />
     if (page === 'orders')
@@ -397,7 +435,13 @@ export default function Store() {
       ) : (
         <Orders shopName={shop.data.name} key={commerceRevision} />
       )
-    return <Empty title="没有找到这个页面" />
+    return (
+      <Empty title="没有找到这个页面">
+        <a className="btn dark" href={homeHref}>
+          返回商城首页
+        </a>
+      </Empty>
+    )
   }
   const standalone = !!auth || (gated && !user)
   const showShop = page !== 'guide' && !standalone
@@ -423,20 +467,38 @@ export default function Store() {
       }}
     >
       <div className={standalone ? 'xh customer-auth' : 'xh'}>
+        {showShop && <SkipToContent />}
         {showShop && <Header page={page} name={shop.data?.name || ''} />}
-        <main>{content()}</main>
+        <main data-content tabIndex={-1}>
+          <PageBoundary route={hash || page} home={homeHref}>
+            <Suspense fallback={<Loading variant={variant} />}>{content()}</Suspense>
+          </PageBoundary>
+        </main>
         {showShop && <Footer />}
         {shop.data && !checking && !sessionError && !standalone && (
-          <Guide
-            key={api.code + ':' + (user?.id || 'guest')}
-            full={page === 'guide'}
-            open={guideOpen}
-            close={() => setGuideOpen(false)}
-            productId={
-              page === 'p' ? id : page === 'guide' ? args.get('product') || undefined : undefined
-            }
-            shopName={shop.data.name}
-          />
+          <PageBoundary route={hash} home={homeHref}>
+            {/* The launcher stays mounted so closing a native dialog can restore its focus. */}
+            {page !== 'guide' && <GuideLauncher loading={guideOpen && !guideLoaded} />}
+            <Suspense fallback={page === 'guide' ? <Loading variant="chat" /> : null}>
+              {(guideLoaded || guideOpen || page === 'guide') && (
+                <Guide
+                  key={api.code + ':' + (user?.id || 'guest')}
+                  onReady={guideReady}
+                  full={page === 'guide'}
+                  open={guideOpen}
+                  close={() => setGuideOpen(false)}
+                  productId={
+                    page === 'p'
+                      ? id
+                      : page === 'guide'
+                        ? args.get('product') || undefined
+                        : undefined
+                  }
+                  shopName={shop.data.name}
+                />
+              )}
+            </Suspense>
+          </PageBoundary>
         )}
         {toast && !standalone && (
           <div className="toast" role="status">

@@ -10,7 +10,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Spin,
   Switch,
   Tag,
   Timeline,
@@ -28,6 +27,7 @@ import {
   TruckOutlined,
 } from '@ant-design/icons'
 import { api, formatTime, messageOf } from './api'
+import { Loading } from './Loading'
 import './merchant.css'
 import { storefrontPath } from './site'
 import { saleNames, type Sale } from './ticketTypes'
@@ -486,7 +486,9 @@ const perPage = 12
 export default function Merchant({ shopId, orders }: { shopId: string; orders: boolean }) {
   const { message } = App.useApp()
   const base = 'merchant/' + encodeURIComponent(shopId)
-  const [shop, setShop] = useState<Shop>()
+  const scope = base + (orders ? '/orders' : '/products')
+  const [loaded, setLoaded] = useState<{ shop: Shop; scope: string }>()
+  const shop = loaded?.scope === scope ? loaded.shop : undefined
   const [goods, setGoods] = useState<Product[]>([])
   const [sales, setSales] = useState<Order[]>([])
   const [busy, setBusy] = useState(true)
@@ -505,15 +507,15 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
     Promise.all([
       get<Shop>(base),
       orders
-        ? get<Order[]>(base + '/orders').then((sales) => ({ sales, goods: [] }))
-        : get<Product[]>(base + '/products').then((goods) => ({
+        ? get<Order[]>(scope).then((sales) => ({ sales, goods: [] }))
+        : get<Product[]>(scope).then((goods) => ({
             goods,
             sales: [],
           })),
     ])
       .then(([s, rows]) => {
         if (abort.signal.aborted) return
-        setShop(s)
+        setLoaded({ shop: s, scope })
         setSales(rows.sales)
         setGoods(rows.goods)
       })
@@ -524,7 +526,7 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
         if (!abort.signal.aborted) setBusy(false)
       })
     return () => abort.abort()
-  }, [base, orders, rev])
+  }, [base, orders, rev, scope])
   const refresh = () => setRev((v) => v + 1)
   useEffect(() => {
     if (!orders || selected || busy) return
@@ -557,8 +559,8 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
   const count = orders ? ordersList.length : products.length
   const current = Math.max(1, Math.min(page, Math.ceil(count / perPage)))
   const start = (current - 1) * perPage
-  const edit = goods.find((p) => p.id === selected)
-  const detail = sales.find((o) => o.id === selected)
+  const edit = shop && goods.find((p) => p.id === selected)
+  const detail = shop && sales.find((o) => o.id === selected)
   const tabs = orders
     ? [['', '全部'], ...Object.entries(states).map(([key, [label]]) => [key, label])]
     : [
@@ -647,10 +649,8 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
             description={error}
             action={<Button onClick={refresh}>重试</Button>}
           />
-        ) : busy ? (
-          <div className="loading">
-            <Spin aria-label="加载中" />
-          </div>
+        ) : !shop ? (
+          <Loading variant="table" label={orders ? '正在加载订单…' : '正在加载商品与库存…'} />
         ) : (
           <>
             <div className="mc-tabs" role="group" aria-label="按状态筛选">
@@ -683,7 +683,11 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                 }
               />
             ) : (
-              <table className="mc-table" aria-label={orders ? '订单列表' : '商品列表'}>
+              <table
+                className="mc-table"
+                aria-busy={busy}
+                aria-label={orders ? '订单列表' : '商品列表'}
+              >
                 <thead>
                   <tr>
                     {(orders
@@ -736,6 +740,7 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                           <td>
                             <Button
                               type={o.status === 'paid' ? 'primary' : 'default'}
+                              disabled={busy}
                               onClick={() => setSelected(o.id)}
                             >
                               {o.status === 'paid' ? '处理发货' : '查看详情'}
@@ -765,7 +770,9 @@ export default function Merchant({ shopId, orders }: { shopId: string; orders: b
                             )}
                           </td>
                           <td>
-                            <Button onClick={() => setSelected(p.id)}>编辑商品</Button>
+                            <Button disabled={busy} onClick={() => setSelected(p.id)}>
+                              编辑商品
+                            </Button>
                           </td>
                         </tr>
                       ))}

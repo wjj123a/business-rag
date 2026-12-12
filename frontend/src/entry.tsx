@@ -21,6 +21,16 @@ async function start() {
 }
 
 void start().catch(() => {
-  const label = document.querySelector('[role="status"]')
-  if (label) label.textContent = '页面资源加载失败，请刷新重试。'
+  const root = document.getElementById('root')
+  if (!root) return
+  const panel = document.createElement('div')
+  panel.className = 'route-failure'
+  panel.setAttribute('role', 'alert')
+  const text = document.createElement('p')
+  text.textContent = '页面资源加载失败，请检查网络后重试。'
+  const retry = document.createElement('button')
+  retry.textContent = '重新加载'
+  retry.onclick = () => location.reload()
+  panel.append(text, retry)
+  root.replaceChildren(panel)
 })

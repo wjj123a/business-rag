@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import {
   Alert,
   App,
@@ -13,7 +13,6 @@ import {
   Dropdown,
   Empty,
   Select,
-  Spin,
   Tag,
   Tooltip,
 } from 'antd'
@@ -55,6 +54,9 @@ import {
 } from './api'
 import { useUploads } from './uploads'
 import Access from './Access'
+import { Loading } from './Loading'
+import { PageBoundary, SkipToContent } from './PageBoundary'
+import { navigate, useAddress, workspacePages, workspaceRoute } from './navigation'
 import { storefrontPath } from './site'
 import './style.css'
 
@@ -68,11 +70,17 @@ const GuideAdmin = lazy(() => import('./GuideAdmin'))
 const TicketAdmin = lazy(() => import('./TicketAdmin'))
 const EvalAdmin = lazy(() => import('./EvalAdmin'))
 const mark = publicAsset('mark.svg')
-const busy = (
-  <div className="loading">
-    <Spin size="large" />
-  </div>
-)
+const routeIcons = {
+  '/chat': <CommentOutlined />,
+  '/library': <BookOutlined />,
+  '/search': <SearchOutlined />,
+  '/products': <ShopOutlined />,
+  '/orders': <ProfileOutlined />,
+  '/guide': <CustomerServiceOutlined />,
+  '/tickets': <SolutionOutlined />,
+  '/eval': <ExperimentOutlined />,
+  '/users': <TeamOutlined />,
+}
 
 function Health({ state, reload }: { state?: Status; reload: () => void }) {
   const [open, setOpen] = useState(false)
@@ -177,18 +185,25 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     [loaded, setLoaded] = useState(false),
     [loadError, setLoadError] = useState('')
   const [status, setStatus] = useState<Status>()
-  const [path, setPath] = useState(location.hash.slice(1) || '/chat')
+  const { hash } = useAddress()
+  const { page, query, forbidden, missing } = workspaceRoute(hash, user.is_admin)
+  const listRequest = useRef<AbortController>()
   const [uploads, control] = useUploads()
   const [rev, setRev] = useState(0)
   const refresh = useCallback(
     async (id?: string) => {
+      listRequest.current?.abort()
+      const request = new AbortController()
+      listRequest.current = request
       setLoadError('')
       try {
-        const rows = await api<KB[]>('kbs')
+        const rows = await api<KB[]>('kbs', 'GET', undefined, request.signal)
+        if (request.signal.aborted) return
         setKbs(rows)
         setKbId((prev) => rows.find((k) => k.id === (id || prev))?.id || rows[0]?.id || '')
         setLoaded(true)
       } catch (e) {
+        if (request.signal.aborted) return
         setLoadError(messageOf(e))
         message.error(messageOf(e))
       }
@@ -203,40 +218,22 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   useEffect(() => {
     refresh()
     health()
+    return () => listRequest.current?.abort()
   }, [refresh, health])
   useEffect(() => {
-    const change = () => setPath(location.hash.slice(1) || '/chat')
-    window.addEventListener('hashchange', change)
-    return () => window.removeEventListener('hashchange', change)
-  }, [])
+    if (forbidden) message.warning('当前账号无权访问该页面，已返回智能问答。')
+    if (forbidden || hash === '#/register') navigate('#/chat', true)
+  }, [forbidden, hash, message])
   const kb = kbs.find((k) => k.id === kbId)
   const storeLink = storefrontPath(kb?.shop_code)
-  const routes = [
-    { path: '/chat', name: '智能问答', icon: <CommentOutlined /> },
-    { path: '/library', name: '知识库管理', icon: <BookOutlined /> },
-    { path: '/search', name: '检索测试', icon: <SearchOutlined /> },
-    ...(user.is_admin
-      ? [
-          { path: '/products', name: '商品与库存', icon: <ShopOutlined /> },
-          { path: '/orders', name: '订单管理', icon: <ProfileOutlined /> },
-          {
-            path: '/guide',
-            name: '对客知识与素材',
-            icon: <CustomerServiceOutlined />,
-          },
-          {
-            path: '/tickets',
-            name: '工单与知识改进',
-            icon: <SolutionOutlined />,
-          },
-          { path: '/eval', name: '评测与调试', icon: <ExperimentOutlined /> },
-        ]
-      : []),
-    ...(user.is_admin ? [{ path: '/users', name: '账户管理', icon: <TeamOutlined /> }] : []),
-  ]
-  const [route, query = ''] = path.split('?')
-  const page = routes.find((r) => r.path === route) || routes[0]
-  const trading = ['/products', '/orders', '/guide', '/tickets', '/eval'].includes(page.path)
+  const routes = workspacePages.filter((r) => user.is_admin || r.scope === 'kb')
+  const trading = page.scope === 'shop'
+  const loading = (
+    <Loading
+      variant={page.path === '/chat' ? 'chat' : 'table'}
+      label={'正在加载' + page.name + '…'}
+    />
+  )
   const scopeOptions = trading
     ? Array.from(new Set(kbs.map((k) => k.shop_id))).map((id) => ({
         value: id,
@@ -258,10 +255,10 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const [compact, setCompact] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
-    document.title = page.name + ' · 商知'
+    document.title = (missing ? '页面未找到' : page.name) + ' · 商知'
     setMenuOpen(false)
     if (window.scrollY) window.scrollTo(0, 0)
-  }, [page.name])
+  }, [page.name, missing])
   const toggle = compact ? '展开侧栏' : '收起侧栏'
   const navigation = (collapsed: boolean) => (
     <nav className="admin-nav" aria-label="工作台导航">
@@ -290,10 +287,10 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                   <a
                     href={'#' + r.path}
                     aria-label={r.name}
-                    aria-current={page.path === r.path ? 'page' : undefined}
+                    aria-current={!missing && page.path === r.path ? 'page' : undefined}
                     onClick={() => setMenuOpen(false)}
                   >
-                    {r.icon}
+                    {routeIcons[r.path]}
                     {!collapsed && <span>{r.name}</span>}
                   </a>
                 </Tooltip>
@@ -328,6 +325,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   )
   return (
     <div className={compact ? 'shell compact' : 'shell'}>
+      <SkipToContent />
       <aside className="desk-side">{navigation(compact)}</aside>
       <Drawer
         width={268}
@@ -391,59 +389,67 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             </Dropdown>
           </div>
         </header>
-        <main className="workspace-view">
-          <Suspense fallback={busy}>
-            {!loaded ? (
-              <div className="loading">
-                {loadError ? (
-                  <Alert
-                    type="error"
-                    showIcon
-                    message="暂时无法加载知识库"
-                    description={loadError}
-                    action={<Button onClick={() => refresh()}>重试</Button>}
-                  />
-                ) : (
-                  <Spin aria-label="正在加载知识库" />
-                )}
-              </div>
-            ) : page.path === '/users' ? (
-              <Accounts />
-            ) : page.path === '/library' ? (
-              <Library {...{ kb, kbs, user, refresh, uploads, control, done }} />
-            ) : !kb ? (
-              <Empty
-                className="no-kb"
-                description={
-                  user.is_admin
-                    ? '先创建知识库并发布文档，再来提问。'
-                    : '暂无可访问的知识库，请联系管理员授权。'
-                }
-              >
-                {user.is_admin && (
-                  <Button type="primary" onClick={create}>
-                    管理知识库
+        <main className="workspace-view" data-content tabIndex={-1}>
+          <PageBoundary route={hash} home="#/chat">
+            <Suspense fallback={loading}>
+              {missing ? (
+                <Empty className="no-kb" description="没有找到这个工作台页面">
+                  <Button type="primary" href="#/chat">
+                    返回智能问答
                   </Button>
-                )}
-              </Empty>
-            ) : page.path === '/eval' && user.is_admin ? (
-              <EvalAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
-            ) : page.path === '/tickets' && user.is_admin ? (
-              <TicketAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
-            ) : page.path === '/guide' && user.is_admin ? (
-              <GuideAdmin key={kb.shop_id} shopId={kb.shop_id} />
-            ) : trading && user.is_admin ? (
-              <Merchant
-                key={kb.shop_id + page.path}
-                shopId={kb.shop_id}
-                orders={page.path === '/orders'}
-              />
-            ) : page.path === '/search' ? (
-              <Search key={kb.id} kb={kb} />
-            ) : (
-              <Chat key={kb.id + rev} kb={kb} status={status} />
-            )}
-          </Suspense>
+                </Empty>
+              ) : !loaded ? (
+                <div className="loading">
+                  {loadError ? (
+                    <Alert
+                      type="error"
+                      showIcon
+                      message="暂时无法加载知识库"
+                      description={loadError}
+                      action={<Button onClick={() => refresh()}>重试</Button>}
+                    />
+                  ) : (
+                    <Loading variant="page" label="正在加载知识库…" />
+                  )}
+                </div>
+              ) : page.path === '/users' ? (
+                <Accounts />
+              ) : page.path === '/library' ? (
+                <Library {...{ kb, kbs, user, refresh, uploads, control, done }} />
+              ) : !kb ? (
+                <Empty
+                  className="no-kb"
+                  description={
+                    user.is_admin
+                      ? '先创建知识库并发布文档，再来提问。'
+                      : '暂无可访问的知识库，请联系管理员授权。'
+                  }
+                >
+                  {user.is_admin && (
+                    <Button type="primary" onClick={create}>
+                      管理知识库
+                    </Button>
+                  )}
+                </Empty>
+              ) : page.path === '/eval' && user.is_admin ? (
+                <EvalAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
+              ) : page.path === '/tickets' && user.is_admin ? (
+                <TicketAdmin key={kb.shop_id + query} shopId={kb.shop_id} query={query} />
+              ) : page.path === '/guide' && user.is_admin ? (
+                <GuideAdmin key={kb.shop_id} shopId={kb.shop_id} />
+              ) : trading && user.is_admin ? (
+                <Merchant
+                  key={kb.shop_id + page.path}
+                  shopId={kb.shop_id}
+                  orders={page.path === '/orders'}
+                />
+              ) : page.path === '/search' ? (
+                <Search key={kb.id} kb={kb} />
+              ) : (
+                <Chat key={kb.id + rev} kb={kb} status={status} />
+              )}
+            </Suspense>
+          </PageBoundary>
         </main>
       </div>
     </div>
@@ -454,29 +460,60 @@ function Root() {
   const [user, setUser] = useState<User>(),
     [loading, setLoading] = useState(true),
     [reason, setReason] = useState('')
+  const [restoreError, setRestoreError] = useState('')
+  const [attempt, retry] = useState(0)
   const leave = useCallback((reason = '') => {
     saveToken()
     setUser(undefined)
+    setLoading(false)
+    setRestoreError('')
     setReason(reason)
   }, [])
   useEffect(() => {
     const expire = () => leave('登录已过期，请重新登录')
     window.addEventListener('auth-expired', expire)
-    async function restore() {
-      if (token()) {
-        try {
-          setUser(await api<User>('me'))
-        } catch (e) {
-          leave(messageOf(e))
-        }
-      }
-      setLoading(false)
-    }
-    void restore()
     return () => window.removeEventListener('auth-expired', expire)
   }, [leave])
+  useEffect(() => {
+    const saved = token()
+    if (!saved) {
+      setLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    const active = () => !controller.signal.aborted && saved === token()
+    api<User>('me', 'GET', undefined, controller.signal)
+      .then((u) => {
+        if (active()) setUser(u)
+      })
+      .catch((e) => {
+        if (active()) setRestoreError(messageOf(e))
+      })
+      .finally(() => {
+        if (active()) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [attempt])
   return loading ? (
-    busy
+    <Loading variant="form" label="正在恢复工作台会话…" />
+  ) : restoreError ? (
+    <section className="route-failure" role="alert">
+      <strong>暂时无法确认登录状态</strong>
+      <p>{restoreError}</p>
+      <button
+        type="button"
+        onClick={() => {
+          setRestoreError('')
+          setLoading(true)
+          retry((x) => x + 1)
+        }}
+      >
+        重试
+      </button>
+      <Button type="link" onClick={() => leave()}>
+        重新登录
+      </Button>
+    </section>
   ) : user ? (
     <Workspace user={user} logout={() => leave()} />
   ) : (

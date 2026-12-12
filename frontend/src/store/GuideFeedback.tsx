@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import './tickets.css'
 import type { Feedback, GuideService, Turn } from './guideApi'
 import { errorText } from './shop'
 import { Thread } from './Tickets'

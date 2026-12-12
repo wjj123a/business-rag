@@ -1,5 +1,4 @@
 .xh {
-  .tk-head-link,
   .tk-row,
   .tk-toggle,
   .tk-order,
@@ -10,16 +9,6 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  .tk-head-link {
-    flex: none;
-    padding: 8px 12px;
-    min-height: 36px;
-    border-radius: 24px;
-    font-size: 14px;
-    font-weight: 500;
-    background: var(--tint);
-  }
-  .tk-head-link:hover,
   .tk-order:hover {
     background: var(--accent-soft);
     color: var(--accent-ink);
@@ -34,6 +23,8 @@
   }
   .tk-filters {
     width: fit-content;
+    max-width: 100%;
+    flex-wrap: wrap;
     gap: var(--sp-1);
     margin-bottom: var(--sp-6);
     background: var(--tint);
@@ -44,7 +35,7 @@
     font-size: 14px;
     font-weight: 500;
     padding: 8px 16px;
-    min-height: 40px;
+    min-height: var(--tap-target);
     border-radius: 20px;
     color: var(--muted);
     transition:
@@ -62,15 +53,16 @@
   .tk-list {
     display: grid;
     gap: var(--sp-4);
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 392px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(320px, 22vw, 392px)), 1fr));
   }
   .tk-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 1fr auto;
     gap: var(--sp-3);
     min-width: 0;
-    padding: var(--sp-6);
-    border-radius: 20px;
+    padding: var(--panel-pad);
+    border-radius: var(--radius-panel);
     border: 1px solid var(--line);
     background: var(--surface);
     box-shadow: var(--shadow);
@@ -148,7 +140,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
-    padding: var(--sp-8);
+    padding: var(--panel-pad);
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 24px;
@@ -169,6 +161,7 @@
   }
   .tk-toggle {
     width: 100%;
+    min-height: var(--tap-target);
     text-align: left;
     font-weight: 600;
     font-size: 14px;
@@ -186,6 +179,7 @@
   .tk-tools .text-icon,
   .tk-order span {
     color: var(--accent-ink);
+    min-height: var(--tap-target);
   }
   .tk-origin {
     padding: var(--sp-4);
@@ -207,11 +201,12 @@
     margin: 0;
     padding: var(--sp-3) 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
     list-style: none;
   }
   .tk-messages li {
-    max-width: 86%;
+    max-width: min(86%, 54em);
     justify-self: start;
   }
   .tk-messages li[data-role='customer'] {
@@ -247,6 +242,7 @@
   }
   .tk-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-2);
     min-width: 0;
     font-size: 14px;
@@ -263,8 +259,9 @@
     padding: 12px 16px;
     background: var(--tint);
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     resize: vertical;
+    max-height: 50dvh;
   }
   .tk-field textarea::placeholder,
   .tk-comment textarea::placeholder {
@@ -281,7 +278,7 @@
   }
   .tk-controls .btn,
   .tk-sale > .btn {
-    min-height: 40px;
+    min-height: var(--tap-target);
     padding: 8px 16px;
     font-size: 14px;
   }
@@ -294,7 +291,7 @@
     gap: var(--sp-1);
     border-radius: 20px;
     padding: 4px 12px;
-    min-height: 36px;
+    min-height: var(--tap-target);
     color: var(--muted);
     background: var(--tint);
     font-size: 13px;
@@ -307,6 +304,7 @@
   }
   .tk-comment {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
     margin-top: var(--sp-3);
     background: var(--paper);
@@ -316,6 +314,7 @@
   }
   .tk-sale {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: var(--sp-3);
   }
@@ -325,6 +324,7 @@
   .tk-sale-form {
     width: min(448px, 76vw);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
     overflow-wrap: anywhere;
   }
@@ -354,14 +354,6 @@
 }
 @media (max-width: 600px) {
   .xh {
-    .tk-head-link {
-      padding: 8px;
-      min-width: 36px;
-      justify-content: center;
-    }
-    .tk-head-link span {
-      display: none;
-    }
     .tk-thread,
     .tk-card {
       padding: var(--sp-4);
@@ -377,9 +369,6 @@
     .tk-row {
       gap: var(--sp-2);
     }
-    .tk-feedback .tk-row button:not(.btn) {
-      min-height: 40px;
-    }
     .tk-messages li {
       max-width: 100%;
     }
@@ -390,7 +379,7 @@
       padding-inline: 8px;
     }
     .tk-filters button {
-      padding-inline: 12px;
+      padding-inline: var(--sp-2);
     }
   }
 }

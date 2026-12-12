@@ -9,6 +9,7 @@ import { useStore } from './session'
 import { date, errorText, Failure, useData, type Product } from './shop'
 import { Brand, Icon } from './ui'
 import './guide.css'
+import { Mark } from './GuideLauncher'
 
 const prompts = [
   '500 元以内，推荐一款周末徒步用的防雨背包',
@@ -27,6 +28,7 @@ const personal = [
 type Props = {
   full: boolean
   open: boolean
+  onReady: () => void
   close: () => void
   productId?: string
   shopName: string
@@ -34,7 +36,7 @@ type Props = {
 
 function Drawer({ close, children }: { close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!,
       overflow = document.body.style.overflow
     el.showModal()
@@ -104,16 +106,10 @@ function Trail() {
   )
 }
 
-function Mark() {
-  return (
-    <span className="gd-mark">
-      <Icon name="support" size={20} />
-    </span>
-  )
-}
-export default function Guide({ full, open, close, productId, shopName }: Props) {
+export default function Guide({ full, open, onReady, close, productId, shopName }: Props) {
+  useLayoutEffect(onReady, [onReady])
   const visible = full || open
-  const { api, user, openGuide, openLogin, busy, refreshCommerce } = useStore()
+  const { api, user, openLogin, busy, refreshCommerce } = useStore()
   const service = useMemo(() => guideClient(api, user?.id), [api, user?.id])
   const [selected, setSelected] = useState(service.selected)
   const [sessions, setSessions] = useState<Conversation[]>([])
@@ -366,13 +362,7 @@ export default function Guide({ full, open, close, productId, shopName }: Props)
       }
     }
   }
-  if (!visible)
-    return (
-      <button className="gd-launch craft-glass" aria-label="打开智能客服" onClick={openGuide}>
-        <Mark />
-        <span>智能客服</span>
-      </button>
-    )
+  if (!visible) return null
   const history = (
     <aside
       className={'gd-history' + (historyOpen ? ' gd-shown' : '')}
