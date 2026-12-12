@@ -1,6 +1,8 @@
 # 星禾户外商城与商知工作台
 
-[六阶段前端优化计划](../docs/frontend-roadmap.md) · [第一阶段本地验收](../docs/frontend-phase-1.md) · [第二阶段商城与用户中心](../docs/frontend-phase-2.md) · [第三阶段多模态客服与 Agent 交互](../docs/frontend-phase-3.md) · [第四阶段商家运营工作台](../docs/frontend-phase-4.md)
+[六阶段前端优化计划](../docs/frontend-roadmap.md) · [第一阶段本地验收](../docs/frontend-phase-1.md) · [第二阶段商城与用户中心](../docs/frontend-phase-2.md) · [第三阶段多模态客服与 Agent 交互](../docs/frontend-phase-3.md) · [第四阶段商家运营工作台](../docs/frontend-phase-4.md) · [第五阶段知识库与检索](../docs/frontend-phase-5.md) · [第六阶段评测与发布](../docs/frontend-phase-6.md)
+
+在安装后端依赖的 Python 环境中，从本目录执行 `npm ci`、`npm run build`、`npm run test:e2e`。测试自动创建临时 SQLite 和本机服务，并在结束时关闭。默认使用 Windows Edge 或其他平台上的 Chrome，可通过 `E2E_CHANNEL` 指定 Playwright 支持的已安装浏览器。如构建到其他目录，设置 `E2E_DIST` 指向该目录。
 
 管理员从 `/admin` 进入运营概览。点击经营指标查看对应日期的明细，点击全店待办处理发货、工单和补货。普通成员仍从智能问答进入获授权的知识库。
 
