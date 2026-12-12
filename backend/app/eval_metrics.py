@@ -42,8 +42,12 @@ def summary(rows):
         "pass_rate": mean(auto) if auto else None,
         "reviewed": len(reviewed),
         "human_pass_rate": mean(reviewed) if reviewed else None,
-        "counts": {},
+        "counts": {"pass_rate": len(auto)},
     }
+    # A partial match is a hit, even when Recall@K is below 1 on a comparison question.
+    hits = [r["recall"] > 0 for r in rows if r.get("recall") is not None]
+    s.update(hit_rate=mean(hits) if hits else None)
+    s["counts"]["hit_rate"] = len(hits)
     for k in (*RATIOS, *TIMES, *SUMS):
         vals = sorted(r[k] for r in rows if r.get(k) is not None)
         s["counts"][k] = len(vals)

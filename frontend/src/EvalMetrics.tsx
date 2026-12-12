@@ -1,6 +1,7 @@
 import { Tag } from 'antd'
 import { statusText } from './AgentTrace'
-import type { Config, Metrics, Span, Step, Summary } from './evalTypes'
+import { differenceGuard, validCount, type MetricKey } from './evalCompare'
+import type { Config, Metrics, Report, Span, Step, Summary } from './evalTypes'
 type NumberValue = number | null | undefined
 export const pct = (v: NumberValue) => (v == null ? '—' : +(v * 100).toFixed(1) + '%')
 export const ms = (v: NumberValue) =>
@@ -41,35 +42,37 @@ const usage = [
   ['cached_tokens', '缓存命中 Token', num],
   ['cost', '估算费用', money],
 ] as const
-type Cell = [keyof Omit<Summary, 'counts'>, string, (v: NumberValue) => string, string?]
+type Cell = [MetricKey, string, (v: NumberValue) => string]
 const perf: Cell[] = [
-  ['ttft_p50', '首字 P50', ms, 'ttft_ms'],
-  ['ttft_p95', '首字 P95', ms, 'ttft_ms'],
-  ['total_p50', '总耗时 P50', ms, 'total_ms'],
-  ['total_p95', '总耗时 P95', ms, 'total_ms'],
+  ['ttft_p50', '首字 P50', ms],
+  ['ttft_p95', '首字 P95', ms],
+  ['total_p50', '总耗时 P50', ms],
+  ['total_p95', '总耗时 P95', ms],
 ]
 const score: Cell[] = [
   ['pass_rate', '自动通过率', pct],
+  ['hit_rate', '命中率 Hit@K', pct],
   ['human_pass_rate', '人工通过率', pct],
   ...quality.map(([k, l]): Cell => [k, l, pct]),
 ]
 export function Breakdown({
   current,
-  base,
+  comparison,
   live = false,
+  rag = false,
 }: {
   current: Summary
-  base?: Summary
+  comparison?: { report: Report; baseline: Report }
+  rag?: boolean
   live?: boolean
 }) {
+  const base = comparison?.baseline.summary
   const rows: Cell[] = [
-    ...(live ? [['tool', '工具成功率', pct] as Cell] : score),
+    ...(rag ? [] : live ? [['tool', '工具成功率', pct] as Cell] : score),
     ...perf,
     ['cache_share', '输入 Token 缓存命中占比', pct],
     ...usage.map(([k, l, f]): Cell => [k, l, f]),
   ]
-  const count = (s: Summary, key: Cell[0], den?: string) =>
-    key === 'pass_rate' ? s.n : key === 'human_pass_rate' ? s.reviewed : s.counts?.[den || key]
   return (
     <>
       <div className="ev-scroll">
@@ -87,14 +90,18 @@ export function Breakdown({
             </tr>
           </thead>
           <tbody>
-            {rows.map(([key, title, format, den]) => {
+            {rows.map(([key, title, format]) => {
               const a = current[key],
                 b = base?.[key]
               const delta = a == null || b == null ? null : a - b
+              const guard =
+                comparison && delta != null
+                  ? differenceGuard(comparison.report, comparison.baseline, key)
+                  : ''
               const cell = (s: Summary) => (
                 <td>
                   {format(s[key])}
-                  {count(s, key, den) != null && <small>有效数 {count(s, key, den)}</small>}
+                  {validCount(s, key) != null && <small>有效数 {validCount(s, key)}</small>}
                 </td>
               )
               return (
@@ -105,12 +112,14 @@ export function Breakdown({
                     <>
                       {cell(base)}
                       <td>
-                        {delta == null
-                          ? '—'
-                          : (delta > 0 ? '+' : '') +
-                            (format === pct
-                              ? +(100 * delta).toFixed(2) + ' 个百分点'
-                              : format(delta))}
+                        {guard ? (
+                          <small>{guard}</small>
+                        ) : delta == null ? (
+                          '—'
+                        ) : (
+                          (delta > 0 ? '+' : '') +
+                          (format === pct ? +(100 * delta).toFixed(2) + ' 个百分点' : format(delta))
+                        )}
                       </td>
                     </>
                   )}
@@ -121,8 +130,9 @@ export function Breakdown({
         </table>
       </div>
       <p className="ev-hint">
-        横线表示不适用或缺少数据。各项只统计有效记录，请一起核对有效数。Token
-        和费用为已知值合计，部分缺报时可能偏低。费用仅供估算。
+        {!live && '命中率统计至少命中一项预期来源的题目比例，Recall@K 统计每题覆盖比例的均值。'}
+        {base && '有效题目一致时才计算差值，估算费用还需费率一致。'}
+        横线表示不适用或缺少数据。Token 和费用为已知值合计，部分缺报时可能偏低。费用仅供估算。
       </p>
     </>
   )
@@ -168,12 +178,35 @@ export function Details({ m }: { m: Partial<Metrics> }) {
     </dl>
   )
 }
+const failures = [
+  'error',
+  'failed',
+  'timeout',
+  'invalid_args',
+  'unknown_tool',
+  'budget',
+  'not_found',
+  'repeat',
+  'invalid',
+  'denied',
+  'blocked',
+  'stale',
+]
+export const severity = (s: Step) =>
+  failures.includes(s.status)
+    ? 'error'
+    : ['partial', 'fallback'].includes(s.status) || s.name === '本地规则'
+      ? 'fallback'
+      : ['ok', 'done', 'model', 'confirmed', 'success'].includes(s.status)
+        ? 'normal'
+        : 'other'
+
 export function Timeline({ steps }: { steps: (Step | Span)[] }) {
   if (!steps.length) return <p className="ev-hint">此记录没有可展示的步骤。</p>
   const names = new Map(steps.flatMap((s) => ('id' in s ? [[s.id, s.name] as const] : [])))
   const max = Math.max(
     1,
-    ...steps.map((s) => (('start_ms' in s ? s.start_ms : 0) ?? 0) + (s.ms ?? 0)),
+    ...steps.map((s) => ('start_ms' in s && s.start_ms != null ? s.start_ms + (s.ms ?? 0) : 0)),
   )
   return (
     <ol className="ev-line">
@@ -181,17 +214,15 @@ export function Timeline({ steps }: { steps: (Step | Span)[] }) {
         const start = 'start_ms' in s ? s.start_ms : null,
           parent = 'parent_id' in s && s.parent_id ? names.get(s.parent_id) : null
         return (
-          <li key={i}>
+          <li key={i} data-severity={severity(s)}>
             <div className="ev-between">
               <strong>{s.name}</strong>
               <span>
                 <Tag
                   color={
-                    ['error', 'failed', 'timeout'].includes(s.status)
-                      ? 'red'
-                      : s.status === 'ok'
-                        ? 'green'
-                        : undefined
+                    { error: 'red', normal: 'green', fallback: 'orange', other: undefined }[
+                      severity(s)
+                    ]
                   }
                 >
                   {statusText(s.status)}

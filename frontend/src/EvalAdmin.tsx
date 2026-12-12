@@ -82,7 +82,14 @@ export default function EvalAdmin({ shopId, query = '' }: { shopId: string; quer
           <div hidden={tab !== 'prompts'}>
             <Prompts {...common} />
           </div>
-          {tab === 'traces' && <Live {...common} root={root} revision={revision} />}
+          {tab === 'traces' && (
+            <Live
+              {...common}
+              root={root}
+              revision={revision}
+              trace={new URLSearchParams(query).get('trace') || ''}
+            />
+          )}
         </>
       ) : (
         !error && <Spin />

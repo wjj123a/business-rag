@@ -12,8 +12,15 @@ import {
   Spin,
   Tag,
 } from 'antd'
-import { DownloadOutlined, ExperimentOutlined } from '@ant-design/icons'
+import {
+  DownloadOutlined,
+  ExperimentOutlined,
+  CheckCircleOutlined,
+  WarningOutlined,
+  DiffOutlined,
+} from '@ant-design/icons'
 import { Breakdown, Details, Numbers, Timeline, ms, pct, settings } from './EvalMetrics'
+import { canPair, settingsDiff } from './evalCompare'
 import { Launch } from './EvalLaunch'
 import { useRead } from './evalRead'
 import {
@@ -65,7 +72,7 @@ function Review({
   return (
     <Drawer
       open
-      width={680}
+      width="min(680px, 100vw)"
       onClose={close}
       title="样本详情与人工复核"
       rootClassName="ev"
@@ -166,14 +173,20 @@ function Samples({
   const other = new Map(baseline?.results.map((r, i) => [report.results[i].case.id, r]))
   const item = report.results.find((r) => r.id === id)
   const failed = report.results.filter((r) => !r.passed).length
+  const changed = report.results.filter(
+    (r) => other.has(r.case.id) && other.get(r.case.id)!.passed !== r.passed,
+  )
+  const regressions = changed.filter((r) => !r.passed).length
   const rows = report.results.filter((r) =>
     filter === 'failed'
       ? !r.passed
-      : filter === 'pending'
-        ? !r.review
-        : filter === 'changed' && baseline
-          ? other.has(r.case.id) && other.get(r.case.id)!.passed !== r.passed
-          : true,
+      : filter === 'regression' && baseline
+        ? !r.passed && other.get(r.case.id)?.passed
+        : filter === 'pending'
+          ? !r.review
+          : filter === 'changed' && baseline
+            ? other.has(r.case.id) && other.get(r.case.id)!.passed !== r.passed
+            : true,
   )
   return (
     <section className="panel">
@@ -181,15 +194,47 @@ function Samples({
         <h2>逐题复核</h2>
         <Select
           aria-label="筛选评测结果"
-          value={filter === 'changed' && !baseline ? 'all' : filter}
+          value={['changed', 'regression'].includes(filter) && !baseline ? 'all' : filter}
           onChange={setFilter}
           options={[
             { value: 'all', label: '全部 ' + report.results.length + ' 题' },
             { value: 'failed', label: '未通过 ' + failed + ' 题' },
             { value: 'pending', label: '待人工复核' },
-            ...(baseline ? [{ value: 'changed', label: '通过状态有变化' }] : []),
+            ...(baseline
+              ? [
+                  { value: 'changed', label: '通过状态有变化' },
+                  { value: 'regression', label: '由通过变为未通过' },
+                ]
+              : []),
           ]}
         />
+      </div>
+      <div className="ev-focus-row">
+        <button
+          type="button"
+          aria-pressed={filter === 'failed'}
+          onClick={() => setFilter(filter === 'failed' ? 'all' : 'failed')}
+        >
+          <WarningOutlined /> 未通过 {failed} 题
+        </button>
+        {baseline && (
+          <>
+            <button
+              type="button"
+              aria-pressed={filter === 'regression'}
+              onClick={() => setFilter(filter === 'regression' ? 'all' : 'regression')}
+            >
+              <DiffOutlined /> 退步 {regressions} 题
+            </button>
+            <button
+              type="button"
+              aria-pressed={filter === 'changed'}
+              onClick={() => setFilter(filter === 'changed' ? 'all' : 'changed')}
+            >
+              <CheckCircleOutlined /> 变化 {changed.length} 题
+            </button>
+          </>
+        )}
       </div>
       {!rows.length && <Empty description="暂无匹配结果" />}
       {rows.map((r) => (
@@ -221,8 +266,27 @@ function Samples({
     </section>
   )
 }
+function Strategy({ r }: { r: Report }) {
+  const c = r.config
+  const prompt =
+    c.prompt_id === 'default' ? '内置版' : c.version != null ? 'v' + c.version : '未记录'
+  return (
+    <div className="ev-strategy">
+      <span>
+        {c.dense_weight ? (c.dense_weight === 1 ? '向量检索' : '混合检索') : '词法检索'} · K={c.k}
+      </span>
+      <span>{c.rerank ? (c.rerank_mode === 'local' ? '本地重排' : '远程重排') : '未启用重排'}</span>
+      <span>
+        提示词 {prompt}
+        {!c.cloud && ' · 未调用'}
+      </span>
+    </div>
+  )
+}
+
 function RunSummary({ r, baseline }: { r: Report; baseline?: Report }) {
   const s = r.summary
+  const diff = baseline && settingsDiff(r, baseline)
   const prices = (run: Report) =>
     '每百万 Token 费率（元） · 输入 ' +
     (run.rates?.input ?? '—') +
@@ -238,6 +302,7 @@ function RunSummary({ r, baseline }: { r: Report; baseline?: Report }) {
           {runNames[r.status]} · {r.done}/{r.total}
         </Tag>
       </div>
+      <Strategy r={r} />
       <p className="ev-hint">{settings(r.config)}</p>
       <small title={r.dataset_hash}>
         创建于 {date(r.created_at)} · 题集指纹 {r.dataset_hash.slice(0, 12)}
@@ -257,21 +322,50 @@ function RunSummary({ r, baseline }: { r: Report; baseline?: Report }) {
               ['自动通过率', pct(s.pass_rate)],
               ['Recall@' + r.config.k, pct(s.recall)],
               ['总耗时 P95', ms(s.total_p95)],
-              ['已复核', s.reviewed + ' / ' + s.n],
+              ['工具成功率', pct(s.tool)],
             ]}
           />
+          <div className="ev-quality">
+            {(
+              [
+                ['hit_rate', '命中率'],
+                ['citation', '引用正确率'],
+                ['price', '价格正确率'],
+              ] as const
+            ).map(([key, name]) => (
+              <div key={key}>
+                <div className="ev-between">
+                  <span>{name}</span>
+                  <strong>{pct(s[key])}</strong>
+                </div>
+                <div className="ev-gauge" data-empty={s[key] == null}>
+                  <i style={{ width: (s[key] ?? 0) * 100 + '%' }} />
+                </div>
+                <small>
+                  {s[key] == null ? '无有效样本' : '有效 ' + (s.counts?.[key] ?? '—') + ' 题'}
+                </small>
+              </div>
+            ))}
+          </div>
+          <small>
+            已复核 {s.reviewed} / {s.n} 题 · 未上报或不适用的指标显示为横线
+          </small>
           {baseline && (
             <div className="ev-copy">
               <strong>对照 · {baseline.name}</strong>
+              <Strategy r={baseline} />
               <p>{settings(baseline.config)}</p>
               {baseline.config.cloud && <small>{prices(baseline)}</small>}
-              <small>同题集指纹 · 对比时请核对 K、样本有效数、模型与计费设置。</small>
+              <small>
+                同一题集与评分规则 · {diff ? '实验差异为' + diff : '记录的执行参数相同'}
+              </small>
+              {diff?.includes('、') && <small>多项参数同时变化，无法将差异归因于单一因素。</small>}
             </div>
           )}
           <details key={baseline?.id || 'single'} open={!!baseline}>
             <summary>{baseline ? '同题集指标对照' : '全部指标、用量与样本数'}</summary>
             {r.config.cloud && <small>{prices(r)}</small>}
-            <Breakdown current={s} base={baseline?.summary} />
+            <Breakdown current={s} comparison={baseline ? { report: r, baseline } : undefined} />
           </details>
         </>
       )}
@@ -296,11 +390,15 @@ export function Experiments({
       r?.status === 'completed' &&
       x.status === 'completed' &&
       x.id !== r.id &&
-      x.dataset_hash === r.dataset_hash,
+      !!x.dataset_hash &&
+      x.dataset_hash === r.dataset_hash &&
+      x.total === r.total &&
+      x.total === x.done &&
+      r.done === r.total,
   )
   const selected = peers.find((x) => x.id === compare)?.id
   const base = useRead<Report>(selected ? root + '/runs/' + esc(selected) : '', revision)
-  const baseline = base.value
+  const baseline = r && base.value && canPair(r, base.value) ? base.value : undefined
   const select = (id: string) => {
     choose(id)
     against('')
@@ -360,7 +458,14 @@ export function Experiments({
                 />
               </label>
             </div>
-            {detail.loading && !r && <Spin />}
+            {((detail.loading && !r) || base.loading) && <Spin />}
+            {base.value && !baseline && (
+              <Alert
+                type="warning"
+                showIcon
+                message="报告不完整或样本顺序与内容不匹配，已暂停对照。"
+              />
+            )}
             {(detail.error || base.error) && (
               <Alert type="error" message={detail.error || base.error} showIcon />
             )}

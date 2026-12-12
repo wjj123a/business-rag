@@ -162,3 +162,114 @@ def test_cloud_limit_and_cost_snapshot(site, monkeypatch):
     monkeypatch.setattr(eval_engine, "evaluate", fake)
     assert eval_jobs.once()
     assert get(site, "/runs/" + r["id"])["summary"]["cost"] == pytest.approx(0.0026)
+
+
+def test_partial_match_is_a_hit_not_full_recall():
+    scores = summary([{"recall": 0.5}, {"recall": 0}, {"recall": None}])
+    assert scores["hit_rate"] == 0.5 and scores["counts"]["hit_rate"] == 2
+    assert scores["recall"] == 0.25
+    assert summary([{}])["hit_rate"] is None
+
+
+def test_owned_rag_trace_is_redacted_scoped_and_addressable(site):
+    from app.models import ChatMessage, ChatSession, KnowledgeBase, QaRun
+
+    with db.SessionLocal.begin() as conn:
+        conn.add(User(id="peer", username="peer", is_admin=True, workspace_id="main"))
+        conn.add_all(KnowledgeBase(id=s, shop_id=s) for s in ("main", "private"))
+        for key, owner, shop in [
+            ("old", "admin", "main"),
+            ("live", "admin", "main"),
+            ("hidden", "peer", "main"),
+            ("foreign", "admin", "private"),
+        ]:
+            conn.add(ChatSession(id=key, user_id=owner, kb_id=shop, title="敏感会话"))
+            for msg in ("question", "answer"):
+                conn.add(ChatMessage(id=msg + key, session_id=key, content="敏感原文"))
+            stages = {
+                "rewrite": {
+                    "status": "done",
+                    "changed": True,
+                    "count": 2,
+                    "ms": 0,
+                    "engine": "敏感路径",
+                },
+                "keyword": {"status": "done", "engine": "Elasticsearch", "ms": 9.5, "count": 0},
+                "vector": {"status": "off"},
+                "rerank": {"status": "fallback", "ms": 80, "count": 2},
+            }
+            conn.add(
+                QaRun(
+                    id=key,
+                    user_id=owner,
+                    request_key="key" + key,
+                    question_id="question" + key,
+                    answer_id="answer" + key,
+                    status="fallback",
+                    route="document",
+                    created_at=utcnow() - timedelta(days=90 if key == "old" else 0),
+                    detail={
+                        "elapsed_ms": 100,
+                        "first_token_ms": 0,
+                        "notes": ["敏感提示"],
+                        "model": "sk-敏感配置",
+                        "retrieval": {"stages": stages},
+                        "usage": {"completion_tokens": 0, "sensitive": "敏感用量"},
+                    },
+                )
+            )
+    feed = get(site, "/traces?source=rag")
+    assert "敏感" not in str(feed)
+    (live,) = feed["items"]
+    assert live["id"] == "live" and live["ttft_ms"] == 0 and live["input_tokens"] is None
+    first, keyword, vector, _, rerank, *_ = live["spans"]
+    assert "已改写" in first["detail"] and keyword["ms"] == 9.5 and "0 条" in keyword["detail"]
+    assert vector["status"] == "off" and vector["ms"] is None
+    assert rerank["status"] == "fallback"
+    assert get(site, "/traces?trace_id=foreign")["items"] == []
+    assert get(site, "/traces?trace_id=hidden")["items"] == []
+    for key in ("old", "answerold", "keyold"):
+        assert get(site, "/traces?trace_id=" + key)["items"][0]["id"] == "old"
+    assert site.get(P + "/traces?trace_id=old").status_code == 401
+    assert (
+        site.get(
+            P.replace("main", "private") + "/traces?source=rag", headers=merchant()
+        ).status_code
+        == 403
+    )
+
+
+def test_trace_lookup_by_run_or_turn_and_safe_projection(site):
+    from test_store_guide import events
+
+    turn = events(site, "A1001 的容量是多少")[-1]["turn"]
+    rid = turn["trace"]["id"]
+    with db.SessionLocal.begin() as conn:
+        row = conn.get(CustomerTurn, turn["id"])
+        row.metrics = {
+            **row.metrics,
+            "timeline": [
+                {
+                    "id": "0",
+                    "name": "咨询",
+                    "status": "ok",
+                    "start_ms": 0,
+                    "ms": 10,
+                    "args": {"token": "敏感参数"},
+                },
+                {
+                    "id": "1",
+                    "parent_id": "0",
+                    "name": "敏感标题",
+                    "detail": "敏感原文",
+                    "status": "敏感状态",
+                    "ms": 1,
+                },
+            ],
+        }
+    for key in (rid, turn["id"]):
+        (trace,) = get(site, "/traces?trace_id=" + key)["items"]
+        assert trace["id"] == rid and trace["source"] == "agent"
+        assert trace["spans"][1]["parent_id"] == "0"
+        assert "敏感" not in str(trace)
+    assert get(site, "/traces?source=rag")["items"] == []

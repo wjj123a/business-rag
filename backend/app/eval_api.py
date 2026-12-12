@@ -7,7 +7,7 @@ from collections import defaultdict
 from datetime import timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 from sqlalchemy import func, select
 
@@ -383,11 +383,26 @@ def review(result_id: str, data: Review, shop=shop_dep, conn=conn_dep, user=user
 
 
 @router.get("/traces")
-def traces(days: int = 7, shop=shop_dep, conn=conn_dep):
+def traces(
+    days: int = 7,
+    source: Literal["agent", "rag"] = "agent",
+    trace_id: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")] = None,
+    shop=shop_dep,
+    conn=conn_dep,
+    user=user_dep,
+):
     if days not in (7, 30):
         raise HTTPException(422, "请选择近 7 或 30 天")
     tariff = rates(prefs(conn, shop.id))
-    items = eval_trace.recent(conn, shop.id, days)
+    if trace_id:
+        # A stable record link survives the rolling window and the latest-100 limit.
+        items = eval_trace.recent(conn, shop.id, 0, trace_id)
+        if not items:
+            items = eval_trace.knowledge(conn, shop.id, user.id, 0, trace_id)
+    elif source == "rag":
+        items = eval_trace.knowledge(conn, shop.id, user.id, days)
+    else:
+        items = eval_trace.recent(conn, shop.id, days)
     for item in items:
         item["cost"] = estimate(item, tariff)
     return {"items": items, "summary": trace_summary(items)}

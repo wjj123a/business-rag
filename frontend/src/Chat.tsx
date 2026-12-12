@@ -22,6 +22,7 @@ import {
   CalendarOutlined,
   CopyOutlined,
   DownloadOutlined,
+  ExperimentOutlined,
   FileExcelOutlined,
   FileTextOutlined,
   HistoryOutlined,
@@ -73,7 +74,15 @@ function statusTag(s: string) {
       return null
   }
 }
-export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
+export default function Chat({
+  kb,
+  status,
+  canTrace = false,
+}: {
+  kb: KB
+  status?: Status
+  canTrace?: boolean
+}) {
   const { message } = App.useApp()
   const [session, setSession] = useState<string>(),
     [messages, setMessages] = useState<Msg[]>([]),
@@ -170,7 +179,7 @@ export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
       () => finish('ERROR', '连接超时，请检查服务后再试。'),
       20000,
     )
-    function finish(type: string, text?: string, refs?: Citation[]) {
+    function finish(type: string, text?: string, refs?: Citation[], runId?: string) {
       if (ws.current !== socket) return
       clearTimeout(timeout.current)
       if (frame.current !== undefined) cancelAnimationFrame(frame.current)
@@ -182,6 +191,7 @@ export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
       update((m) => ({
         ...m,
         status: type,
+        run_id: runId,
         content:
           type === 'ERROR'
             ? text || '回答已中断。'
@@ -222,6 +232,7 @@ export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
             type === 'ERROR' && cancelled.has(socket) ? 'CANCELLED' : type,
             data.content || data.message || data.detail,
             data.citations,
+            data.run_id,
           )
       } catch {
         finish('ERROR', '收到无法解析的回答。')
@@ -344,6 +355,16 @@ export default function Chat({ kb, status }: { kb: KB; status?: Status }) {
                       >
                         复制
                       </Typography.Text>
+                    )}
+                    {canTrace && m.run_id && (
+                      <Button
+                        size="small"
+                        type="link"
+                        icon={<ExperimentOutlined />}
+                        href={'#/eval?tab=traces&trace=' + encodeURIComponent(m.run_id)}
+                      >
+                        查看检索路径
+                      </Button>
                     )}
                   </article>
                 ),

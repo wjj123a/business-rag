@@ -511,7 +511,12 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
               ) : page.path === '/search' ? (
                 <Search key={kb.id} kb={kb} />
               ) : (
-                <Chat key={kb.id} kb={kb} status={status} />
+                <Chat
+                  key={kb.id}
+                  kb={kb}
+                  status={status}
+                  canTrace={user.is_admin && !!kb.shop_id}
+                />
               )}
             </Suspense>
           </PageBoundary>

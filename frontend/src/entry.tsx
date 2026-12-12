@@ -16,6 +16,17 @@ async function start() {
     const target = legacyAdmin(new URL(location.href))
     if (target) location.replace(target)
   })
+  if (
+    /^\/(?:shop\/[^/]+\/?)?$/.test(location.pathname) &&
+    (!location.hash || location.hash === '#/')
+  ) {
+    const hero = document.createElement('link')
+    hero.rel = 'preload'
+    hero.as = 'image'
+    hero.href = '/store-media/hero.webp'
+    hero.fetchPriority = 'high'
+    document.head.append(hero)
+  }
   const { default: Store } = await import('./store/Store')
   createRoot(document.getElementById('root')!).render(<Store />)
 }

@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "python e2e/run.py"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
@@ -30,6 +31,7 @@
     "@types/react-dom": "^18.3.6",
     "@vitejs/plugin-react": "^5.2.0",
     "jsdom": "^26.1.0",
+    "playwright-core": "1.66.0",
     "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",

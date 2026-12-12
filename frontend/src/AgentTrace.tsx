@@ -9,6 +9,13 @@ export type Trace = {
 }
 
 const states: Record<string, string> = {
+  running: '处理中',
+  done: '完成',
+  off: '未启用',
+  cancelled: '已停止',
+  unreported: '未记录',
+  partial: '部分可用',
+  budget: '已达预算上限',
   ok: '完成',
   success: '完成',
   error: '未完成',
@@ -86,6 +93,11 @@ export function AgentTrace({ trace, merchant = false }: { trace: Trace; merchant
         </p>
       )}
       <p className="trace-id">记录编号 {trace.id}</p>
+      {merchant && (
+        <a className="trace-link" href={'#/eval?tab=traces&trace=' + encodeURIComponent(trace.id)}>
+          查看请求时间线
+        </a>
+      )}
     </details>
   )
 }

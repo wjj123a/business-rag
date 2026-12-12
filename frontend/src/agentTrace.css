@@ -116,6 +116,12 @@
   user-select: all;
   color: var(--muted);
 }
+.agent-trace .trace-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--accent-ink);
+}
 @media (prefers-reduced-motion: reduce) {
   .agent-trace summary::before {
     transition: none;

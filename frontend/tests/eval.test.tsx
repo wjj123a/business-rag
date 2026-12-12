@@ -5,7 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { App, ConfigProvider } from 'antd'
 import { saveToken } from '../src/api'
 import EvalAdmin from '../src/EvalAdmin'
+import { AgentTrace } from '../src/AgentTrace'
 import { money, pct } from '../src/EvalMetrics'
+import { canPair, differenceGuard, settingsDiff } from '../src/evalCompare'
+import type { Report } from '../src/evalTypes'
 
 const q = {
   id: 'q',
@@ -125,6 +128,32 @@ beforeEach(() => {
       active = path.split('/')[2]
       return Response.json(p)
     }
+    if (path === '/traces' && url.searchParams.get('trace_id') === 'mine') {
+      return Response.json({
+        summary,
+        items: [
+          {
+            id: 'mine',
+            mode: 'document',
+            source: 'rag',
+            created_at: record.created_at,
+            status: 'fallback',
+            total_ms: 23,
+            parameters: ['检索 18 ms'],
+            spans: [
+              { name: '向量召回', status: 'off', ms: null, start_ms: null, detail: '' },
+              {
+                name: '关键词召回',
+                status: 'done',
+                ms: 9,
+                start_ms: null,
+                detail: '本地 BM25 · 3 条',
+              },
+            ],
+          },
+        ],
+      })
+    }
     if (path === '/traces')
       return Response.json({
         summary,
@@ -167,8 +196,64 @@ async function mount(tab = 'runs') {
   )
   await screen.findByText('新建实验')
 }
+it('locates a private retrieval path by request and avoids invented offsets', async () => {
+  await mount('traces&trace=mine')
+  await screen.findByText('知识问答路径')
+  expect(screen.getByText('未启用')).toBeTruthy()
+  expect(screen.getByText('本地 BM25 · 3 条')).toBeTruthy()
+  expect(screen.getByText('检索 18 ms')).toBeTruthy()
+  expect(screen.queryByText(/开始于/)).toBeNull()
+  expect(screen.queryByLabelText('搜索线上记录')).toBeNull()
+})
+
+it('requires a complete ordered dataset and matches effective sample identities per metric', () => {
+  const a = {
+    ...record,
+    total: 2,
+    done: 2,
+    summary: { ...summary, n: 2, reviewed: 1 },
+    rates: { input: 1 },
+    results: [
+      { ...result, review: 'fail' },
+      {
+        ...result,
+        id: 'sample2',
+        case: { ...q, id: 'q2', question: '另一题' },
+        metrics: { recall: null },
+      },
+    ],
+  } as unknown as Report
+  const b = structuredClone(a)
+  b.id = 'b'
+  b.config.k = 1
+  b.rates.input = 2
+  b.results[0].review = null
+  b.results[1].review = 'pass'
+  b.results[1].case.id = 'recreated'
+  expect(canPair(a, b)).toBe(true)
+  expect(settingsDiff(a, b)).toBe('召回 K')
+  expect(differenceGuard(a, b, 'cost')).toBe('费率不同')
+  expect(differenceGuard(a, b, 'human_pass_rate')).toBe('有效题目不同')
+  expect(differenceGuard(a, b, 'recall')).toBe('')
+  b.results[1].metrics.recall = 0
+  b.results[0].metrics.recall = null
+  expect(differenceGuard(a, b, 'recall')).toBe('有效题目不同')
+  b.results.reverse()
+  expect(canPair(a, b)).toBe(false)
+  b.results.pop()
+  expect(canPair(a, b)).toBe(false)
+})
 const click = (name: string) =>
   fireEvent.click(screen.getByText(name, { selector: 'button span' }).closest('button')!)
+it('keeps request timeline links exclusive to the merchant log', () => {
+  const trace = { id: 'abc', status: 'ok', usage: {}, total_ms: 1, steps: [] }
+  const { rerender } = render(<AgentTrace trace={trace} />)
+  expect(screen.queryByText('查看请求时间线')).toBeNull()
+  rerender(<AgentTrace trace={trace} merchant />)
+  expect(screen.getByText('查看请求时间线').getAttribute('href')).toBe(
+    '#/eval?tab=traces&trace=abc',
+  )
+})
 it('submits only enabled cases offline, polls completion and records review separately', async () => {
   await mount()
   click('开始评测')

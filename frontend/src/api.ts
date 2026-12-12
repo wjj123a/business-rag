@@ -74,6 +74,7 @@ export type Citation = {
 }
 export type Msg = {
   id: string
+  run_id?: string
   role: 'user' | 'assistant'
   content: string
   status: string

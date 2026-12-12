@@ -116,6 +116,7 @@ export type Metrics = Quality & Usage & Timing
 export type Summary = Quality &
   Usage & {
     n: number
+    hit_rate?: number | null
     pass_rate: number | null
     reviewed: number
     human_pass_rate: number | null
@@ -129,6 +130,8 @@ export type Summary = Quality &
 export type Span = Step & { id: string; parent_id: string | null; start_ms: number | null }
 export type Trace = Usage &
   Timing & {
+    source?: 'agent' | 'rag'
+    parameters?: string[]
     id: string
     created_at: string
     mode: string
