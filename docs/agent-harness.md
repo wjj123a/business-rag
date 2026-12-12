@@ -71,7 +71,7 @@ flowchart TD
 |action_confirmation|唯一 run_id、shop_id、customer_id、tool、snapshot、summary、action_hash、expires_at、used_at、status、result、reply、replied_at|一次性操作。已确认的人工留言兼作待处理记录|
 |customer_memory|shop_id、customer_id、preference、expires_at|每店每顾客至多一条偏好|
 
-顾客使用 `/api/store/{code}/guide`。原 POST /ask 增加 progress 事件，done 和会话历史可含 trace、action。GET /memory 读取偏好，PUT /memory 提交 preference，空串清除。POST /actions/{id} 仅接受 decision 为 confirm 或 dismiss。过期、已处理或状态失效时读取返回的 status，不能只凭 HTTP 200 判定执行成功。
+顾客使用 `/api/store/{code}/guide`。POST /ask 支持 SSE 和 NDJSON，使用 progress 和 step 展示进度与实际执行步骤，done 和会话历史可含 trace、action、orders。详见[顾客端流式协议和确认明细](frontend-phase-3.md#接口与兼容)。GET /memory 读取偏好，PUT /memory 提交 preference，空串清除。POST /actions/{id} 仅接受 decision 为 confirm 或 dismiss。过期、已处理或状态失效时读取返回的 status，不能只凭 HTTP 200 判定执行成功。
 
 商家使用 `/api/merchant/{shop_id}/guide`。GET /runs 返回本店最近 50 次已落库运行，GET /handoffs 查询已确认留言，POST /handoffs/{id} 提交 reply。回复限 500 字。权限见[接口实现](../backend/app/agent_api.py)。留言是经顾客确认分享的内容，普通轨迹不展示原文、地址、凭证、完整参数或模型私有推理。
 

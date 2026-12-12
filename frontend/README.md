@@ -1,8 +1,8 @@
 # 星禾户外商城与商知工作台
 
-[六阶段前端优化计划](../docs/frontend-roadmap.md) · [第一阶段本地验收](../docs/frontend-phase-1.md) · [第二阶段商城与用户中心](../docs/frontend-phase-2.md)
+[六阶段前端优化计划](../docs/frontend-roadmap.md) · [第一阶段本地验收](../docs/frontend-phase-1.md) · [第二阶段商城与用户中心](../docs/frontend-phase-2.md) · [第三阶段多模态客服与 Agent 交互](../docs/frontend-phase-3.md)
 
-主店客服入口为 `/chat`，分店为 `/shop/{code}#/guide`。商城浮窗与聊天页共享当前身份的会话。商家在 `/admin#/guide` 维护对客知识与素材。详见[二期接口与权限](../docs/store-guide.md)及[三期交易确认、偏好、人工留言与轨迹](../docs/agent-harness.md)。
+主店客服入口为 `/chat`，分店为 `/shop/{code}#/guide`。商城浮窗、可调侧栏与聊天页共享当前身份的会话。商家在 `/admin#/guide` 维护对客知识与素材。详见[二期接口与权限](../docs/store-guide.md)及[三期交易确认、偏好、人工留言与轨迹](../docs/agent-harness.md)。
 
 ## 顾客登录与注册
 
