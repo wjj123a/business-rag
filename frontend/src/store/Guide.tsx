@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { guideClient, type Ask, type Conversation, type Turn, type Decision } from './guideApi'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  guideClient,
+  type Ask,
+  type Conversation,
+  type GuideStep,
+  type Turn,
+  type Decision,
+} from './guideApi'
 import { AgentTrace } from '../AgentTrace'
 import { Appearance } from '../Appearance'
 import { ActionCard, Preferences } from './GuideControls'
@@ -11,23 +18,18 @@ import { Brand, Icon } from './ui'
 import './guide.css'
 import { Mark } from './GuideLauncher'
 
-const prompts = [
-  '500 元以内，推荐一款周末徒步用的防雨背包',
-  '对比 A1001 和 B2001，有讲解视频吗？',
-  '首单怎么享受优惠？',
-  '七天无理由退货有哪些条件？',
-]
-const contextual = ['这款适合什么场景？', '有哪些规格，多少钱？', '有图片或讲解视频吗？']
+import { GuidePanel, LiveSteps, ViewToggle, useDockWidth } from './GuidePanel'
+import { GuideWelcome } from './GuideWelcome'
+import { useGuideImage } from './GuideImage'
+import './guideExperience.css'
+
 const handoffPrefix = '转人工 · '
-const personal = [
-  '上次买的黑色背包现在便宜吗？',
-  '我的最近一笔订单到哪了？',
-  '帮我算一下购物车到手价',
-  '帮我把 B2001-02 加入购物车',
-]
 type Props = {
+  expand: (link: string) => void
+  minimize: (link: string) => void
   full: boolean
   open: boolean
+  clearOrder: () => void
   orderQuestion?: string
   onReady: () => void
   close: () => void
@@ -35,79 +37,9 @@ type Props = {
   shopName: string
 }
 
-function Drawer({ close, children }: { close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current!,
-      overflow = document.body.style.overflow
-    el.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => {
-      el.close()
-      document.body.style.overflow = overflow
-    }
-  }, [])
-  return (
-    <dialog
-      className="gd-drawer"
-      ref={ref}
-      aria-label="星禾智能客服"
-      onCancel={(e) => {
-        e.preventDefault()
-        close()
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-        const link = (e.target as Element).closest('a')
-        if (link?.hash && link.hash === location.hash) close()
-      }}
-    >
-      {children}
-    </dialog>
-  )
-}
-function Trail() {
-  return (
-    <svg className="gd-trail" viewBox="0 0 400 200" aria-hidden="true">
-      <circle cx="285" cy="65" r="36" className="gd-sun" />
-      <path
-        d="M0 178 62 138 103 148 198 60 222 79 283 28 319 65 346 54 400 95V200H0Z"
-        fill="currentColor"
-        opacity=".2"
-      />
-      <path
-        d="M94 166 198 60 174 107 192 101 169 135 215 115 283 28 254 93 280 76 257 133 338 80 400 111V200H94Z"
-        fill="currentColor"
-        opacity=".32"
-      />
-      <path
-        d="M0 200 78 178 158 124 186 135 224 104 254 119 273 114 321 82 375 76 400 60V200Z"
-        fill="currentColor"
-        opacity=".48"
-      />
-      <path
-        d="M44 200 138 178 167 179 236 143 271 149 304 132 339 132 400 96V200Z"
-        fill="currentColor"
-        opacity=".65"
-      />
-      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
-        <path d="M122 154 198 60 222 79 283 28 319 65 346 54 400 95" />
-        <path d="m173 91 13 2 12-8 5 13 12-12M246 60l16 6 17-12 11 14 9-8 21 6" />
-      </g>
-      <path
-        d="M115 205C143 173 271 183 242 159S179 144 213 122L280 89Q311 76 330 99"
-        fill="none"
-        stroke="var(--surface)"
-        strokeWidth="2"
-        strokeDasharray="4 5"
-        strokeLinecap="round"
-      />
-      <circle cx="330" cy="99" r="6" fill="var(--surface)" stroke="currentColor" strokeWidth="3" />
-    </svg>
-  )
-}
-
 export default function Guide({
+  expand,
+  minimize,
   full,
   open,
   onReady,
@@ -115,9 +47,15 @@ export default function Guide({
   productId,
   shopName,
   orderQuestion,
+  clearOrder,
 }: Props) {
   useLayoutEffect(onReady, [onReady])
   const visible = full || open
+  const [dock, setDock] = useState(false)
+  const dockWidth = useDockWidth()
+  const [searchHistory, setSearchHistory] = useState('')
+  const [newer, setNewer] = useState(false)
+  const [steps, setSteps] = useState<GuideStep[]>([])
   const { api, user, openLogin, busy, refreshCommerce } = useStore()
   const service = useMemo(() => guideClient(api, user?.id), [api, user?.id])
   const [selected, setSelected] = useState(service.selected)
@@ -160,6 +98,12 @@ export default function Guide({
   const [deciding, setDeciding] = useState('')
   const [uncertain, setUncertain] = useState<{ id: string; message: string }>()
   const decisionLock = useRef(false)
+  const cachedDrafts = useRef(
+    new Map<
+      string,
+      { general: typeof general; orderDraft?: typeof orderDraft; retry?: Ask | null }
+    >(),
+  )
   const [historyOpen, setHistoryOpen] = useState(false)
   const showHistory = useRef<HTMLButtonElement>(null)
   const hideHistory = useRef<HTMLButtonElement>(null)
@@ -179,9 +123,12 @@ export default function Guide({
     }
   }, [historyOpen])
   const [revision, reload] = useState(0)
-  const [withoutProduct, setWithoutProduct] = useState(false)
+  const [detachedProduct, setDetachedProduct] = useState<string>()
+  const withoutProduct = !!productId && productId === detachedProduct
   const [listRevision, refreshList] = useState(0)
   const sending = useRef<AbortController | null>(null)
+  // Correlate a lost final frame without matching by question text or resending automatically.
+  const turnIds = useRef(new WeakMap<Ask, string>())
   const scroll = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null)
   const follow = useRef(true),
@@ -193,19 +140,35 @@ export default function Guide({
       setOrderDraft((prev) => (prev?.draft ? prev : undefined))
     }
   }, [open, orderQuestion])
+  const attachment = useGuideImage({
+    service,
+    scope: JSON.stringify([api.code, user?.id, selected]),
+    maxLength: maxLength - draft.length - (draft.length ? 1 : 0),
+    disabled: !visible || !!pending || !!deciding,
+    onUse: (text) => {
+      setDraft(draft ? draft + '\n' + text : text)
+      requestAnimationFrame(() => input.current?.focus())
+    },
+  })
   const product = useData<Product>(
     api,
     visible && productId ? '/products/' + encodeURIComponent(productId) : null,
   )
   const current = withoutProduct ? undefined : product.data
   const waitingProduct = !!(productId && !withoutProduct && !current && !product.error)
+  const historyMatches = sessions.filter((s) =>
+    s.title.toLocaleLowerCase().includes(searchHistory.trim().toLocaleLowerCase()),
+  )
   const fullLink =
     '#/guide' + (productId && !withoutProduct ? '?product=' + encodeURIComponent(productId) : '')
   const shopLink = productId ? '#/p/' + encodeURIComponent(productId) : '#/'
-  useEffect(() => setWithoutProduct(false), [productId])
   useEffect(() => {
+    if (!visible || (productId && productId !== detachedProduct)) setDetachedProduct(undefined)
+  }, [visible, productId, detachedProduct])
+  useLayoutEffect(() => {
     setHistoryOpen(false)
     setPreferences(false)
+    setNewer(false)
     follow.current = true
   }, [visible, full])
   useEffect(
@@ -246,7 +209,11 @@ export default function Guide({
           if (controller.signal.aborted) return
           setTurns(rows)
           setUncertain(undefined)
-          if (!failed) setError('')
+          const expected = failed && turnIds.current.get(failed)
+          if (!failed || (expected && rows.some((row) => row.id === expected))) {
+            setFailed(null)
+            setError('')
+          }
         },
         (e) => {
           if (controller.signal.aborted) return
@@ -294,19 +261,43 @@ export default function Guide({
             )
           : el.scrollHeight
     }
-  }, [partial, progress, pending, turns, loading, visible, full, error])
+  }, [partial, progress, steps, pending, turns, loading, visible, full, error])
   function select(id: string | null) {
-    if (sending.current || decisionLock.current) return
+    if (decisionLock.current) return
+    if (id && id === selected) {
+      setHistoryOpen(false)
+      return
+    }
+    // A first question can be interrupted before it appears in the server's history list.
+    const saved = cachedDrafts.current
+    const slot =
+      selected && (turns.length || sessions.some((s) => s.id === selected)) ? selected : ''
+    saved.delete(slot)
+    if ((slot || id) && (general.draft || orderDraft?.draft || failed || pending))
+      saved.set(slot, { general, orderDraft, retry: pending || failed })
+    if (saved.size > 20) saved.delete(saved.keys().next().value!)
+    const previous = saved.get(id || '')
+    saved.delete(id || '')
+    if (orderQuestion) clearOrder()
+    sending.current?.abort()
+    sending.current = null
+    setPartial('')
+    setSteps([])
+    setPending(null)
+    setNewer(false)
+    setUncertain(undefined)
+    attachment.clear()
     follow.current = true
     service.select(id)
     setSelected(id)
     setHistoryOpen(false)
+    setSearchHistory('')
     setTurns([])
     setLoading(!!id)
-    setDraft('')
-    setHandoff(false)
-    setFailed(null)
-    setError('')
+    setGeneral(previous?.general || { draft: '', handoff: false })
+    setOrderDraft(previous?.orderDraft)
+    setFailed(previous?.retry || null)
+    setError(previous?.retry ? '上次回复尚未确认完成，请先查看记录。' : '')
     reload((x) => x + 1)
   }
   function updateTurn(id: string, patch: Partial<Turn>) {
@@ -339,6 +330,7 @@ export default function Guide({
   async function send(question: string, retry?: Ask) {
     if (
       sending.current ||
+      attachment.active ||
       decisionLock.current ||
       loading ||
       waitingProduct ||
@@ -357,19 +349,25 @@ export default function Guide({
     setHistoryOpen(false)
     setPending(request)
     setProgress('')
+    setSteps([])
+    setNewer(false)
     setPartial('')
-    setDraft('')
-    setHandoff(false)
+    if (!retry && question === composed) edit({ draft: '', handoff: false })
     setFailed(null)
     setError('')
     follow.current = true
-    const timeout = setTimeout(() => controller.abort(), 120000)
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, 120000)
     try {
       const result = await service.ask(
         request,
         controller.signal,
-        (id) => {
+        (id, turnId) => {
           if (sending.current !== controller) return
+          if (turnId) turnIds.current.set(request, turnId)
           service.select(id)
           setSelected(id)
         },
@@ -378,6 +376,11 @@ export default function Guide({
         },
         (text) => {
           if (sending.current === controller) setProgress(text)
+        },
+        (step) => {
+          if (sending.current !== controller) return
+          setProgress('')
+          setSteps((prev) => [...prev, step])
         },
       )
       if (sending.current !== controller) return
@@ -388,7 +391,14 @@ export default function Guide({
     } catch (e) {
       if (sending.current !== controller) return
       setFailed(request)
-      setError(controller.signal.aborted ? '已停止接收。可重试或查看历史对话。' : errorText(e))
+      if (!controller.signal.aborted && turnIds.current.has(request)) reload((x) => x + 1)
+      setError(
+        timedOut
+          ? '等待客服回复超时。可重试或查看历史对话。'
+          : controller.signal.aborted
+            ? '已停止接收。可重试或查看历史对话。'
+            : errorText(e),
+      )
       refreshList((x) => x + 1)
     } finally {
       clearTimeout(timeout)
@@ -418,14 +428,23 @@ export default function Guide({
           <Icon name="close" size={18} />
         </button>
       </div>
-      <button
-        className="gd-new craft-control"
-        disabled={!!pending || !!deciding}
-        onClick={() => select(null)}
-      >
+      <button className="gd-new craft-control" disabled={!!deciding} onClick={() => select(null)}>
         <Icon name="plus" size={17} />
         新对话
       </button>
+      {sessions.length > 3 && (
+        <label className="gd-history-search">
+          <Icon name="search" size={17} />
+          <input
+            aria-label="搜索历史对话"
+            type="search"
+            placeholder="搜索历史对话"
+            value={searchHistory}
+            onChange={(e) => setSearchHistory(e.target.value)}
+          />
+        </label>
+      )}
+      {pending && <small>切换对话会停止当前回复</small>}
       <div className="gd-history-list">
         {historyError ? (
           <p role="alert">
@@ -439,30 +458,41 @@ export default function Guide({
             <Icon name="history" size={24} />
             <small>开始咨询后，对话会显示在这里。</small>
           </div>
+        ) : !historyMatches.length ? (
+          <p className="gd-note">找不到匹配的对话</p>
         ) : (
-          sessions.map((s) => (
+          historyMatches.map((s) => (
             <button
               key={s.id}
-              disabled={!!pending || !!deciding}
+              disabled={!!deciding}
               aria-current={selected === s.id ? 'true' : undefined}
               onClick={() => select(s.id)}
             >
-              <Icon name="book" size={16} />
+              <Icon name="chat" size={16} />
               <span>{s.title}</span>
               <small>{date(s.updated_at)}</small>
             </button>
           ))
         )}
       </div>
-      <small>
-        {user ? '当前顾客 · ' + user.username : '访客记录仅限当前浏览器会话，登录后单独保存。'}
-      </small>
+      <div className="gd-who">
+        <Icon name="user" size={20} />
+        <div>
+          <b>{user ? user.username : '访客模式'}</b>
+          <small>{user ? '记录保存在当前店铺' : '仅限本次浏览器会话'}</small>
+        </div>
+      </div>
     </aside>
   )
   const pane = (
     <div className={'gd-shell ' + (full ? 'gd-full' : 'gd-side')}>
       {history}
-      <div className="gd-chat">
+      <div className="gd-chat" {...attachment.dropProps}>
+        {attachment.dragging && (
+          <div className="gd-drop-hint" role="status">
+            松开即可预览截图
+          </div>
+        )}
         <header className="gd-head">
           {full && (
             <a href={shopLink} className="gd-back" aria-label="返回商城">
@@ -491,19 +521,37 @@ export default function Guide({
             <Icon name="history" size={20} />
           </button>
           <button
-            className="icon"
+            className="icon gd-start"
             aria-label="开始新对话"
             title="开始新对话"
-            disabled={!!pending || !!deciding}
+            disabled={!!deciding || !!pending}
             onClick={() => select(null)}
           >
             <Icon name="plus" size={20} />
           </button>
-          {full && <Appearance />}
+          {full && (
+            <>
+              <button
+                className="icon gd-minimize"
+                aria-label="收回客服浮窗"
+                title="收回客服浮窗"
+                onClick={() => minimize(shopLink)}
+              >
+                <Icon name="collapse" size={18} />
+              </button>
+              <Appearance />
+            </>
+          )}
           {!full && (
             <>
+              <ViewToggle dock={dock} toggle={() => setDock((prev) => !prev)} />
               <a
                 className="icon"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                  e.preventDefault()
+                  expand(fullLink)
+                }}
                 aria-label="展开独立客服页"
                 title="展开独立客服页"
                 href={fullLink}
@@ -522,6 +570,7 @@ export default function Guide({
           onScroll={(e) => {
             const el = e.currentTarget
             follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 100
+            setNewer(!follow.current && (!!turns.length || !!pending))
           }}
         >
           <div className="gd-feed">
@@ -532,74 +581,15 @@ export default function Guide({
             )}
             {/* Keep unsent service notes while the tab refreshes. Hide old answers until revalidated. */}
             <div hidden={loading}>
-              {!turns.length && !pending && !failed && handoff && (
-                <section className="gd-welcome">
-                  <div className="gd-scene">
-                    <Trail />
-                    <span>
-                      <Icon name="support" size={16} /> 人工服务
-                    </span>
-                    <h1>给店铺留言</h1>
-                    <p>
-                      请在下方描述遇到的问题。商家稍后会在这里回复，你可以通过历史对话回来查看。
-                    </p>
-                  </div>
-                  <p className="gd-note">
-                    确认提交后，店铺管理员将看到你的商城用户名和这条留言。请勿提供手机号、地址或支付信息。
-                  </p>
-                </section>
-              )}
-              {!turns.length && !pending && !failed && !handoff && (
-                <section className="gd-welcome">
-                  <div className="gd-scene">
-                    <Trail />
-                    <span>
-                      <Icon name="support" size={16} /> 星禾装备向导
-                    </span>
-                    <h1>{current ? '想了解这款装备？' : '这次，准备去哪儿？'}</h1>
-                    <p>挑装备、比价格、查物流。改动购物车或订单前，先请你确认。</p>
-                  </div>
-                  <h2>试着问我</h2>
-                  {(current ? contextual : prompts).map((q, i) => (
-                    <button key={q} disabled={waitingProduct} onClick={() => send(q)}>
-                      <Icon
-                        name={
-                          (current
-                            ? (['search', 'tag', 'book'] as const)
-                            : (['bag', 'book', 'tag', 'box'] as const))[i]
-                        }
-                        size={18}
-                      />
-                      <span>{q}</span>
-                      <Icon name="next" size={16} />
-                    </button>
-                  ))}
-                  {user ? (
-                    <>
-                      <h2>我的购物与订单</h2>
-                      {personal.map((q, i) => (
-                        <button
-                          key={q}
-                          className="gd-personal"
-                          disabled={waitingProduct}
-                          onClick={() => send(q)}
-                        >
-                          <Icon name={(['history', 'truck', 'tag', 'bag'] as const)[i]} size={18} />
-                          <span>{q}</span>
-                          <Icon name="next" size={16} />
-                        </button>
-                      ))}
-                    </>
-                  ) : (
-                    <div className="gd-signin">
-                      <Icon name="user" size={18} />
-                      <span>登录后可查订单、比历史价格，也能保存选购偏好。</span>
-                      <button className="link" onClick={() => openLogin(fullLink)}>
-                        顾客登录
-                      </button>
-                    </div>
-                  )}
-                </section>
+              {!turns.length && !pending && !failed && (
+                <GuideWelcome
+                  current={current}
+                  handoff={handoff}
+                  fullLink={fullLink}
+                  disabled={waitingProduct || attachment.active}
+                  send={send}
+                  order={orderQuestion}
+                />
               )}
               {turns.map((turn, i) => (
                 <article
@@ -656,9 +646,10 @@ export default function Guide({
                     <Mark />
                     星禾智能客服
                   </div>
-                  <div className="gd-answer gd-live" role="status">
-                    {partial || progress || '正在查找店铺资料…'}
-                  </div>
+                  {(!partial || steps.length > 0) && (
+                    <LiveSteps progress={progress} steps={steps} />
+                  )}
+                  {partial && <div className="gd-answer gd-live">{partial}</div>}
                 </article>
               )}
               {failed && <p className="gd-question">{failed.question}</p>}
@@ -698,6 +689,20 @@ export default function Guide({
         </div>
         <div className="gd-compose">
           <div>
+            {newer && (
+              <button
+                className="gd-jump"
+                onClick={() => {
+                  if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+                  setNewer(false)
+                  follow.current = true
+                }}
+              >
+                <Icon name="down" size={16} />
+                回到最新
+              </button>
+            )}
+            {attachment.panel}
             {current && (
               <div className="gd-context">
                 <img src={current.image} alt="" />
@@ -708,7 +713,7 @@ export default function Guide({
                   className="icon"
                   title="取消关联"
                   aria-label="取消关联商品"
-                  onClick={() => setWithoutProduct(true)}
+                  onClick={() => setDetachedProduct(productId)}
                 >
                   <Icon name="close" size={15} />
                 </button>
@@ -739,7 +744,7 @@ export default function Guide({
                     ? '想请店铺管理员帮你处理什么？'
                     : current
                       ? '想了解它的规格、用途或搭配？'
-                      : '说说你的需求、预算或想了解的商品…'
+                      : '说说你的需求，或粘贴商品截图…'
                 }
                 value={draft}
                 ref={input}
@@ -752,7 +757,8 @@ export default function Guide({
                 }}
               />
               <div className="gd-send-row">
-                <small>
+                {attachment.button}
+                <small className={'gd-length' + (draft.length > maxLength - 50 ? ' near' : '')}>
                   {draft.length}/{maxLength}
                 </small>
                 {user && (
@@ -793,7 +799,9 @@ export default function Guide({
                     className="gd-send"
                     type="submit"
                     aria-label={handoff ? '预览留言' : '发送问题'}
-                    disabled={loading || !canSend || waitingProduct || !!deciding}
+                    disabled={
+                      loading || !canSend || waitingProduct || !!deciding || attachment.active
+                    }
                   >
                     <Icon name="send" size={20} />
                   </button>
@@ -801,8 +809,7 @@ export default function Guide({
               </div>
             </form>
             <small className="gd-privacy">
-              问题可能由云端 AI
-              处理。未解答或收到负反馈时，本条问题可能转为店内工单。留言不会自动公开，请勿发送隐私信息。
+              问题可能由云端 AI 解答。未解决或收到负反馈时可能转为店内工单，请勿发送隐私信息。
             </small>
           </div>
         </div>
@@ -811,7 +818,13 @@ export default function Guide({
   )
   return (
     <>
-      {full ? pane : <Drawer close={close}>{pane}</Drawer>}
+      {full ? (
+        pane
+      ) : (
+        <GuidePanel close={close} dock={dock} {...dockWidth}>
+          {pane}
+        </GuidePanel>
+      )}
       {user && preferences && <Preferences service={service} close={() => setPreferences(false)} />}
     </>
   )

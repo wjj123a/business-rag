@@ -8,7 +8,7 @@ from time import monotonic
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 
-from . import agent_tools, db, tickets
+from . import agent_cards, agent_tools, db, tickets
 from .agent_protocol import Result, Tool
 from .models import ActionConfirmation as Action
 from .models import AgentRun, Customer, CustomerMemory, Ticket, ToolCall, utcnow
@@ -99,6 +99,7 @@ def digest(a):
 def action_view(a):
     left = max(0, (a.expires_at - utcnow()).total_seconds())
     status = "expired" if a.status == "pending" and not left else a.status
+    review = agent_cards.review(a) if digest(a) == a.action_hash else None
     return dict(
         id=a.id,
         title=TITLES[a.tool],
@@ -107,6 +108,7 @@ def action_view(a):
         expires_at=iso(a.expires_at),
         remaining_seconds=int(left),
         result=("商家回复 · " + a.reply if a.reply else a.result),
+        **({"review": review} if review else {}),
         **(
             {}
             if a.tool == "request_handoff"
@@ -124,6 +126,68 @@ def step(name, status, ms, detail, round=0):
         "detail": detail[:180],
         "round": int(round),
     }
+
+
+PUBLIC_NAMES = set(LABELS.values()) | {
+    "公开资料检索",
+    "关联公开商品资料",
+    "导购回答",
+    "顾客确认",
+    "商家回复",
+}
+PUBLIC_RESULTS = {
+    "ok": "已核对本店数据",
+    "preview": "已生成预览，尚未执行",
+    "login": "请先登录本店顾客账号",
+    "blocked": "当前请求无法办理",
+    "unknown_tool": "未找到可用服务",
+    "invalid_args": "查询条件无法核实",
+    "not_found": "未找到匹配记录",
+    "clarify": "需要补充查询条件",
+    "timeout": "查询超时，未取得结果",
+    "error": "本次查询暂不可用",
+    "repeat": "已跳过重复请求",
+    "fallback": "已使用核验过的公开资料",
+    "unknown": "未找到足够的公开资料",
+    "withdrawn": "资料已变更",
+    "model": "已核对回答与公开依据",
+    "confirmed": "已执行确认的操作",
+    "dismissed": "已放弃，未执行",
+    "expired": "确认过期，未执行",
+    "stale": "业务状态已变化，未执行",
+}
+PUBLIC_SUCCESS = {
+    "模型决策": "已核对可用的查询方式",
+    "本地规则": "已切换为本店查询规则",
+    "权限与风险检查": "已核对当前身份的访问范围",
+    "公开资料检索": "已匹配本店公开资料",
+    "关联公开商品资料": "已核对本店在售商品的公开资料",
+    "物流进度": "已查询模拟配送记录",
+    "核对订单": "已核对订单商品与金额",
+    "退款资格": "已核对当前订单的售后条件",
+    "查找订单": "已查询本店订单记录",
+    "核验库存": "已核对在售规格的库存",
+    "购物车估价": "已核对购物车与优惠",
+    "商家回复": "已收到商家回复",
+}
+
+
+def customer_step(name, status, ms, round):
+    """A closed vocabulary for both live events and older stored traces."""
+    label = LABELS.get(name, name)
+    label = label if label in PUBLIC_NAMES else "工具检查"
+    if label == "模型决策" and status == "budget":
+        status = "fallback"
+    if status not in PUBLIC_RESULTS:
+        status = "error"
+    detail = PUBLIC_RESULTS[status]
+    if status == "ok":
+        detail = PUBLIC_SUCCESS.get(label, detail)
+    elif label == "模型决策" and status == "fallback":
+        detail = "本次使用店铺规则核对请求"
+    elif label == "模型决策":
+        detail = "暂时无法规划，将使用已核实的信息"
+    return step(label, status, ms, detail, round)
 
 
 def record(conn, turn, who, status, total, usage, steps, context=None, preview=None):
@@ -200,18 +264,37 @@ def traces(conn, runs):
     return out
 
 
-def extras(conn, turns):
+def extras(conn, turns, who):
     if not turns:
         return {}
-    runs = conn.scalars(select(AgentRun).where(AgentRun.turn_id.in_([t.id for t in turns]))).all()
+    runs = conn.scalars(
+        select(AgentRun).where(
+            AgentRun.shop_id == who.shop, AgentRun.turn_id.in_([t.id for t in turns])
+        )
+    ).all()
     info = traces(conn, runs)
     actions = {
         a.run_id: action_view(a)
-        for a in conn.scalars(select(Action).where(Action.run_id.in_(info.keys())))
+        for a in conn.scalars(
+            select(Action).where(
+                Action.run_id.in_(info.keys()),
+                Action.shop_id == who.shop,
+                Action.customer_id == who.customer,
+            )
+        )
     }
+    cards = agent_cards.orders(conn, who, runs)
     result = tickets.extras(conn, [t.id for t in turns])
     for r in runs:
-        result[r.turn_id]["trace"] = info[r.id]
+        trace = info[r.id]
+        trace["usage"] = {}
+        trace["steps"] = [
+            customer_step(s["name"], s["status"], s["ms"], s.get("round", 0))
+            for s in trace["steps"]
+        ]
+        result[r.turn_id]["trace"] = trace
+        if cards.get(r.turn_id):
+            result[r.turn_id]["orders"] = cards[r.turn_id]
         if r.id in actions:
             result[r.turn_id]["action"] = actions[r.id]
     return result

@@ -238,117 +238,6 @@
     margin-inline: auto;
     overflow-wrap: anywhere;
   }
-  .gd-welcome {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-2);
-  }
-  .gd-scene {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: var(--sp-6);
-    border-radius: var(--radius-panel);
-    background: linear-gradient(
-      112deg,
-      var(--surface) 12%,
-      color-mix(in srgb, var(--accent) 12%, var(--surface))
-    );
-    min-height: 160px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-  }
-  .gd-trail {
-    position: absolute;
-    right: -4%;
-    bottom: 0;
-    width: 64%;
-    z-index: -1;
-    color: color-mix(in srgb, var(--accent) 68%, var(--muted));
-    mask-image: linear-gradient(to right, transparent 0%, #000 46%);
-  }
-  .gd-sun {
-    fill: #f6cb82;
-    opacity: 0.75;
-  }
-  .gd-scene > span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent-ink);
-  }
-  .gd-scene h1 {
-    font-size: 26px;
-    font-weight: 600;
-    margin: var(--sp-3) 0 var(--sp-2);
-  }
-  .gd-scene p {
-    text-wrap: pretty;
-    max-width: 60%;
-    font-weight: 400;
-    font-size: 14px;
-    color: var(--ink);
-  }
-  .gd-welcome h2 {
-    font-size: 15px;
-    margin: var(--sp-4) 0 var(--sp-1);
-  }
-  .gd-welcome > button {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-4);
-    background: var(--paper);
-    box-shadow: var(--shadow);
-    border-radius: 16px;
-    text-align: left;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.6;
-    transition:
-      background-color 180ms,
-      transform 180ms;
-  }
-  .gd-welcome > button > span {
-    flex: 1;
-  }
-  .gd-welcome > button > svg:first-child {
-    color: var(--accent-ink);
-  }
-  .gd-welcome > button > svg:last-child {
-    color: var(--muted);
-  }
-  .gd-side .gd-welcome > button {
-    background: var(--surface);
-  }
-  .gd-welcome > button:hover {
-    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  }
-  .gd-full .gd-welcome {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3);
-  }
-  .gd-full .gd-scene,
-  .gd-full .gd-welcome > :is(h2, p) {
-    grid-column: 1/-1;
-  }
-  .gd-full .gd-scene {
-    padding: clamp(32px, 3vw, 48px);
-  }
-  .gd-full .gd-trail {
-    width: min(50%, 440px);
-    right: 0;
-  }
-  .gd-full .gd-scene h1 {
-    font-size: clamp(32px, 3vw, 40px);
-  }
-  .gd-full .gd-scene p {
-    font-size: 15px;
-    max-width: 50%;
-  }
   .gd-signin {
     display: flex;
     align-items: center;
@@ -815,7 +704,7 @@
 
 .xh {
   .gd-history-list > button:active,
-  .gd-welcome > button:active {
+  .gd-suggestions button:active {
     transform: scale(0.986);
   }
   .gd-compose textarea::placeholder {
@@ -902,9 +791,6 @@
     .gd-full .gd-history .brand {
       display: none;
     }
-    .gd-full .gd-welcome {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 }
 @media (max-width: 600px) {
@@ -952,28 +838,6 @@
     .gd-back span,
     .tk-head-link span {
       display: none;
-    }
-    .gd-full .gd-scene,
-    .gd-scene {
-      padding: 20px;
-    }
-    .gd-full .gd-scene h1,
-    .gd-scene h1 {
-      font-size: 22px;
-    }
-    .gd-full .gd-scene p,
-    .gd-scene p {
-      font-size: 13px;
-      max-width: 64%;
-    }
-    .gd-full .gd-trail,
-    .gd-trail {
-      width: 60%;
-      right: -4%;
-    }
-    .gd-welcome > button {
-      padding: 12px;
-      gap: 8px;
     }
     .gd-compose {
       padding-block: 8px max(8px, env(safe-area-inset-bottom));
@@ -1053,28 +917,13 @@
     animation: none;
   }
   .xh .gd-history-list > button:active,
-  .xh .gd-welcome > button:active {
+  .xh .gd-suggestions button:active {
     transform: none;
   }
 }
 @media (min-width: 881px) and (max-height: 800px) {
   .xh .gd-full {
     --gutter: var(--sp-6);
-    .gd-scene {
-      padding: var(--sp-6);
-    }
-    .gd-scene h1 {
-      font-size: 32px;
-    }
-    .gd-trail {
-      width: min(54%, 400px);
-    }
-    .gd-welcome > button {
-      padding-block: var(--sp-3);
-    }
-    .gd-welcome h2 {
-      margin-block: var(--sp-2) 0;
-    }
     .gd-signin {
       padding-block: var(--sp-3);
     }
@@ -1087,19 +936,8 @@
 @media (min-width: 601px) and (max-height: 860px) {
   .xh .gd-side {
     --gutter: var(--sp-4);
-    .gd-welcome > button,
     .gd-signin {
       padding-block: 12px;
-    }
-    .gd-scene {
-      padding: var(--sp-5);
-      min-height: 144px;
-    }
-    .gd-scene h1 {
-      margin-block: 8px 4px;
-    }
-    .gd-welcome h2 {
-      margin-top: 8px;
     }
     .gd-head {
       padding-block: 12px;

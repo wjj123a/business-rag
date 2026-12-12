@@ -173,11 +173,26 @@ it('prefills only the selected order reference for consultation, never auto-send
   const input = (await screen.findByLabelText('咨询问题')) as HTMLTextAreaElement
   await waitFor(() => expect(input.value).toContain('ab12cd34'))
   expect(input.value).not.toMatch(/00000000|paid-1|本地测试地址|测试收件人/)
+  const note = input.value + '谢谢'
+  fireEvent.change(input, { target: { value: note } })
+  fireEvent.click(screen.getByLabelText('展开独立客服页'))
+  await screen.findByLabelText('收回客服浮窗')
+  expect(location.href).not.toContain('ab12cd34')
+  expect((screen.getByLabelText('咨询问题') as HTMLTextAreaElement).value).toBe(note)
+  fireEvent.click(screen.getByLabelText('收回客服浮窗'))
+  await screen.findByLabelText('关闭智能客服')
+  expect(location.hash).toBe('#/orders')
+  expect((screen.getByLabelText('咨询问题') as HTMLTextAreaElement).value).toBe(note)
   fireEvent.click(screen.getByLabelText('关闭智能客服'))
   fireEvent.click(screen.getByLabelText('打开智能客服'))
   expect(((await screen.findByLabelText('咨询问题')) as HTMLTextAreaElement).value).toBe(
     '待编辑的商品咨询',
   )
+  fireEvent.click(screen.getByLabelText('关闭智能客服'))
+  const currentOrder = await screen.findByRole('article', { name: '订单 00000000ab12cd34' })
+  fireEvent.click(within(currentOrder).getByRole('button', { name: '咨询订单' }))
+  fireEvent.click(await screen.findByLabelText('开始新对话'))
+  expect((screen.getByLabelText('咨询问题') as HTMLTextAreaElement).value).toBe('')
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
 

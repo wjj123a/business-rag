@@ -219,6 +219,9 @@ function StoreView({ code, address }: { code: string; address: URL }) {
   const [loginReason, setLoginReason] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
   const [orderQuestion, setOrderQuestion] = useState<string>()
+  // The return path and private order context stay in this mounted storefront.
+  const guideOrigin = useRef<string>()
+  const restoreGuide = useRef(false)
   const [guideLoaded, setGuideLoaded] = useState(false)
   const args = new URLSearchParams(query)
   const home = !page
@@ -252,12 +255,17 @@ function StoreView({ code, address }: { code: string; address: URL }) {
   useLayoutEffect(() => {
     if (canonical) navigate(canonical, true)
   }, [canonical, address])
-  useEffect(() => {
-    setGuideOpen(false)
-    setOrderQuestion(undefined)
-    if (auth) setToast(undefined)
-    else setLoginReason('')
-  }, [address, auth])
+  useLayoutEffect(() => {
+    if (page !== 'guide') {
+      const resume = restoreGuide.current || guideOrigin.current === address.href
+      setGuideOpen(resume && !auth)
+      if (!resume || auth) setOrderQuestion(undefined)
+      guideOrigin.current = undefined
+      restoreGuide.current = false
+    }
+    if (auth || page === 'guide') setToast(undefined)
+    if (!auth) setLoginReason('')
+  }, [address, auth, page])
   const guideReady = useCallback(() => setGuideLoaded(true), [])
   useEffect(() => {
     document.title = (title ? title + ' · ' : '') + '星禾户外'
@@ -501,6 +509,15 @@ function StoreView({ code, address }: { code: string; address: URL }) {
                   full={page === 'guide'}
                   open={guideOpen}
                   orderQuestion={orderQuestion}
+                  clearOrder={() => setOrderQuestion(undefined)}
+                  expand={(target) => {
+                    guideOrigin.current = location.href
+                    navigate(target)
+                  }}
+                  minimize={(target) => {
+                    restoreGuide.current = true
+                    navigate(guideOrigin.current || homeHref + target, true)
+                  }}
                   close={() => setGuideOpen(false)}
                   productId={
                     page === 'p'

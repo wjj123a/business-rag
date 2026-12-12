@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type Decision, type GuideAction, type GuideService, type Preference } from './guideApi'
-import { date, errorText } from './shop'
+import { date, errorText, money, states } from './shop'
 import { Dialog, Icon } from './ui'
 
 export function Preferences({ service, close }: { service: GuideService; close: () => void }) {
@@ -144,6 +144,67 @@ const labels = {
   expired: '已过期',
   stale: '条件已变化',
 }
+
+// Keep the original server time budget when moving an open conversation between views.
+const deadlines = new WeakMap<GuideAction, number>()
+function deadlineFor(action: GuideAction) {
+  if (action.status !== 'pending') return 0
+  const known = deadlines.get(action)
+  if (known !== undefined) return known
+  const deadline =
+    action.remaining_seconds == null
+      ? Date.parse(action.expires_at)
+      : Date.now() + Math.max(0, action.remaining_seconds) * 1000
+  deadlines.set(action, deadline)
+  return deadline
+}
+
+function ReviewFacts({ action }: { action: GuideAction }) {
+  const review = action.review
+  if (!review) return null
+  return (
+    <dl className="gc-review">
+      {review.kind === 'cart' ? (
+        <>
+          <div>
+            <dt>单价</dt>
+            <dd>{money(review.unit_price)}</dd>
+          </div>
+          <div>
+            <dt>本次加入</dt>
+            <dd>{review.quantity} 件</dd>
+          </div>
+          <div>
+            <dt>同规格数量</dt>
+            <dd>
+              {review.before} → {review.before + review.quantity} 件
+            </dd>
+          </div>
+          <div>
+            <dt>加入后小计</dt>
+            <dd>{money(review.total)}</dd>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>
+            <dt>订单尾号</dt>
+            <dd>{review.tail}</dd>
+          </div>
+          <div>
+            <dt>提议时状态</dt>
+            <dd>{states[review.status]}</dd>
+          </div>
+          <div>
+            <dt>订单金额</dt>
+            <dd>{money(review.total)}</dd>
+          </div>
+        </>
+      )}
+    </dl>
+  )
+}
+
 export function ActionCard({
   action,
   disabled,
@@ -159,18 +220,40 @@ export function ActionCard({
   error?: string
   refresh: () => void
 }) {
-  // Use server-relative validity. A skewed device clock must not extend a confirmation.
-  const [elapsed, setElapsed] = useState(false)
-  useEffect(() => {
-    setElapsed(false)
-    if (action.status !== 'pending' || action.remaining_seconds == null) return
-    const timer = setTimeout(() => setElapsed(true), Math.max(0, action.remaining_seconds) * 1000)
-    return () => clearTimeout(timer)
-  }, [action])
   const status = action.status
   const pending = status === 'pending'
+  const deadline = deadlineFor(action)
+  const [now, setNow] = useState(Date.now)
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000))
+  const elapsed = pending && !seconds
+  const submitted = useRef<GuideAction>()
+  useEffect(() => {
+    if (!pending || error || elapsed) return
+    const tick = () => setNow(Date.now())
+    const timer = window.setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [deadline, pending, error, elapsed])
+  function choose(decision: Decision) {
+    if (disabled || saving || !pending || error || submitted.current === action) return
+    if (!(deadline > Date.now())) {
+      setNow(Date.now())
+      return
+    }
+    submitted.current = action
+    decide(decision)
+  }
+  const verify = pending && (!!error || elapsed) && !saving
   return (
-    <section className="gd-action" data-pending={pending} aria-label={action.title}>
+    <section
+      className="gd-action"
+      data-pending={pending}
+      aria-label={action.title}
+      aria-busy={saving}
+    >
       <div className="gd-action-heading">
         <Icon
           name={
@@ -185,19 +268,32 @@ export function ActionCard({
           size={19}
         />
         <b>{action.title}</b>
-        <span>{saving ? '正在提交' : elapsed && pending ? '请刷新状态' : labels[status]}</span>
+        <span>{saving ? '正在提交' : verify ? '请刷新状态' : labels[status]}</span>
       </div>
-      <p>{action.summary}</p>
-      {pending && (
-        <small>
-          请在 {date(action.expires_at)} 前核对。点击确认后，系统会再次校验并执行这项操作。
-        </small>
+      <p className="gc-action-copy">{action.summary}</p>
+      <ReviewFacts action={action} />
+      {pending && !saving && !verify && (
+        <div className="gc-time">
+          <small>
+            确认时将再次校验。
+            {action.target === 'cart'
+              ? '加购不会自动下单。'
+              : action.target === 'orders'
+                ? '订单操作仅为模拟。'
+                : '确认后才会发送给商家。'}
+          </small>
+          <span role="timer" title={'有效期至 ' + date(action.expires_at)}>
+            <Icon name="history" size={14} />
+            剩余 {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+          </span>
+        </div>
       )}
       {error && (
         <p role="alert" className="gd-error">
           {error}
         </p>
       )}
+      {verify && !error && <small role="status">确认时间已到，请刷新查看最新状态。</small>}
       {action.result && (
         <p className="gd-receipt" role="status">
           {action.result}
@@ -206,17 +302,28 @@ export function ActionCard({
       {(status === 'expired' || status === 'stale') && (
         <small>如仍需要，请重新提问并核对新的操作内容。</small>
       )}
-      {pending && (error || elapsed) && !saving ? (
-        <button className="link" disabled={disabled} onClick={refresh}>
+      {verify ? (
+        <button type="button" className="link text-icon" disabled={disabled} onClick={refresh}>
+          <Icon name="refresh" size={16} />
           刷新操作状态
         </button>
       ) : (
         pending && (
           <div className="gd-controls">
-            <button className="btn dark" disabled={disabled} onClick={() => decide('confirm')}>
+            <button
+              type="button"
+              className="btn dark"
+              disabled={disabled || saving}
+              onClick={() => choose('confirm')}
+            >
               确认执行
             </button>
-            <button className="btn outline" disabled={disabled} onClick={() => decide('dismiss')}>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={disabled || saving}
+              onClick={() => choose('dismiss')}
+            >
               放弃操作
             </button>
           </div>
@@ -224,15 +331,25 @@ export function ActionCard({
       )}
       {status === 'confirmed' &&
         (action.target === 'cart' ? (
-          <a className="link" href="#/bag">
+          <a className="link text-icon" href="#/bag">
             查看购物车
+            <Icon name="next" size={14} />
           </a>
         ) : action.target === 'orders' ? (
-          <a className="link" href="#/orders">
+          <a
+            className="link text-icon"
+            href={
+              action.review?.kind === 'order'
+                ? '#/orders?q=' + encodeURIComponent(action.review.tail)
+                : '#/orders'
+            }
+          >
             查看我的订单
+            <Icon name="next" size={14} />
           </a>
         ) : (
-          <button className="link" disabled={disabled} onClick={refresh}>
+          <button type="button" className="link text-icon" disabled={disabled} onClick={refresh}>
+            <Icon name="refresh" size={16} />
             刷新商家回复
           </button>
         ))}

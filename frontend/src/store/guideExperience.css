@@ -1,0 +1,580 @@
+/* The same chat may be narrower than the viewport in either shop overlay. */
+.xh {
+  dialog.gd-drawer.gd-docked {
+    inset: 0 0 0 auto;
+    max-width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+  }
+  .gd-drawer .gd-resizer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 14px;
+    display: grid;
+    place-items: center;
+    z-index: 2;
+    cursor: ew-resize;
+    touch-action: none;
+    outline-offset: -4px;
+    &::before {
+      content: '';
+      width: 4px;
+      height: 52px;
+      border-radius: 8px;
+      background: var(--line);
+    }
+    &:is(:hover, :focus-visible)::before {
+      background: var(--shop-emphasis);
+    }
+  }
+  .gd-chat {
+    container: guide / inline-size;
+    position: relative;
+    background: color-mix(in srgb, var(--accent) 2%, var(--paper));
+  }
+  .gd-head {
+    background: var(--frost);
+  }
+  .gd-docked .gd-head {
+    padding-left: 20px;
+  }
+  .gd-head .gd-name small {
+    color: var(--muted);
+  }
+  .gd-history .gd-new.craft-control,
+  .gd-send {
+    background: var(--shop-emphasis);
+    color: var(--shop-contrast);
+    border-color: transparent;
+  }
+  .gd-history .gd-new.craft-control {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  .gd-history-search,
+  .gd-who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    color: var(--muted);
+    font-size: 14px;
+    & > svg {
+      flex: none;
+    }
+  }
+  .gd-history-search {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    &:focus-within {
+      border-color: var(--shop-emphasis);
+    }
+    input {
+      min-width: 0;
+      flex: 1;
+      background: none;
+      outline: 0;
+      color: var(--ink);
+      border: 0;
+      font: inherit;
+      padding: 0;
+    }
+  }
+  .gd-who {
+    padding: 18px 4px 0;
+    border-top: 1px solid var(--line);
+    svg {
+      box-sizing: content-box;
+      padding: 10px;
+      background: var(--shop-active);
+      color: var(--shop-emphasis);
+      border-radius: 50%;
+    }
+    b {
+      display: block;
+      color: var(--ink);
+    }
+  }
+  .gd-welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    h2 {
+      font-size: 17px;
+      line-height: 1.4;
+      margin: 10px 0 0;
+      font-weight: 650;
+    }
+  }
+  .gd-scene {
+    overflow: hidden;
+    isolation: isolate;
+    position: relative;
+    padding: clamp(26px, 3.5cqw, 52px);
+    min-height: clamp(210px, 24vh, 300px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border-radius: 24px;
+    color: #fff;
+    background:
+      linear-gradient(90deg, rgba(6, 30, 29, 0.86), rgba(6, 23, 25, 0.54) 39%, transparent 77%),
+      #13332f url('/store-media/guide-camp.webp') 64% 62% / cover;
+    span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: 0.08em;
+      font-size: 13px;
+      color: #ffdfa7;
+      font-weight: 600;
+    }
+    h1 {
+      font-size: clamp(30px, 3.4cqw, 48px);
+      line-height: 1.3;
+      letter-spacing: 0.02em;
+      font-weight: 640;
+      margin: 16px 0 10px;
+      color: inherit;
+    }
+    p {
+      font-size: 15px;
+      line-height: 1.7;
+      max-width: min(27em, 56%);
+      margin: 0;
+      color: #f6f9f8;
+      word-break: keep-all;
+      font-weight: 400;
+    }
+  }
+  .gd-suggestions,
+  .gd-personal-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    button {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      padding: 16px 18px;
+      gap: 14px;
+      transition:
+        background 0.16s,
+        border-color 0.16s;
+    }
+    button:hover:not(:disabled),
+    button:focus-visible {
+      background: color-mix(in srgb, var(--shop-active) 45%, var(--surface));
+      border-color: color-mix(in srgb, var(--shop-emphasis) 45%, var(--line));
+    }
+    svg {
+      flex: none;
+      color: var(--shop-emphasis);
+    }
+    svg:last-child:not(:only-child) {
+      margin-left: auto;
+      color: var(--muted);
+    }
+    b {
+      display: block;
+      font-weight: 630;
+      font-size: 15px;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+      margin-top: 2px;
+    }
+  }
+  .gd-prompt-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    background: var(--shop-active);
+    border-radius: 14px;
+  }
+  .gd-suggestions button:nth-child(3n + 2) .gd-prompt-icon {
+    background: color-mix(in srgb, #eaa63e 17%, var(--surface));
+    svg {
+      color: color-mix(in srgb, #cf7311 68%, var(--ink));
+    }
+  }
+  .gd-suggestions button:nth-child(3n) .gd-prompt-icon {
+    background: color-mix(in srgb, #678fce 14%, var(--surface));
+    svg {
+      color: color-mix(in srgb, #6189c8 70%, var(--ink));
+    }
+  }
+  .gd-personal-links {
+    gap: 8px 12px;
+    button {
+      padding: 11px 14px;
+      min-height: var(--tap-target);
+      font-size: 14px;
+      border-radius: 12px;
+      gap: 10px;
+    }
+  }
+  .gd-signin {
+    padding: 10px 18px;
+    background: var(--shop-active);
+  }
+  .gd-signin > svg {
+    flex: none;
+    color: var(--shop-emphasis);
+  }
+  .gd-signin .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .gd-compose form {
+    border-radius: 20px;
+    box-shadow: 0 6px 28px #0628210b;
+  }
+  .gd-send-row {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .gd-send-row .gd-length {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--muted);
+    margin-right: 8px;
+  }
+  .gd-send-row .gd-length.near {
+    color: var(--gd-error);
+  }
+  .gd-jump {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.2;
+    color: var(--shop-emphasis);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 8px 14px;
+    margin: 0 auto 8px;
+    box-shadow: var(--shadow);
+  }
+  .gd-progress {
+    color: var(--muted);
+    font-size: 14px;
+    padding-block: 8px;
+    ol {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 12px;
+    }
+    li {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 6px 0;
+      position: relative;
+    }
+    li > i {
+      flex: none;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--shop-emphasis);
+      margin-left: 4px;
+    }
+    li:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      top: 24px;
+      bottom: -12px;
+      left: 8px;
+      width: 1px;
+      background: var(--line);
+    }
+    b {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    span {
+      color: var(--shop-emphasis);
+      font-size: 13px;
+    }
+    small {
+      display: block;
+      font-size: 13px;
+    }
+    time {
+      margin-left: auto;
+      white-space: nowrap;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    p {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+    }
+  }
+  .gd-dots {
+    display: flex;
+    gap: 3px;
+    i {
+      border-radius: 50%;
+      width: 5px;
+      height: 5px;
+      background: currentColor;
+      animation: gd-cursor 1s infinite alternate;
+    }
+    i:nth-child(2) {
+      animation-delay: 180ms;
+    }
+    i:nth-child(3) {
+      animation-delay: 360ms;
+    }
+  }
+  .gd-drop-hint {
+    position: absolute;
+    inset: 8px;
+    z-index: 3;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    color: var(--shop-emphasis);
+    font-weight: 600;
+    border: 2px dashed;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+  }
+}
+@media (min-width: 601px) {
+  .xh dialog.gd-drawer.gd-floating {
+    inset: auto 20px 20px auto;
+    height: min(780px, calc(100dvh - 40px));
+    width: clamp(488px, 32vw, 564px);
+  }
+}
+@media (max-width: 600px) {
+  .xh .gd-head .gd-view-toggle,
+  .xh .gd-drawer .gd-resizer {
+    display: none;
+  }
+  .xh .gd-drawer.gd-docked {
+    width: 100vw !important;
+    border: 0;
+  }
+  .xh .gd-head .gd-mark {
+    display: none;
+  }
+}
+@media (max-width: 430px) {
+  .xh .gd-head .gd-name {
+    margin-left: 0;
+  }
+}
+@media (max-width: 389px) {
+  .xh .gd-head .gd-start {
+    display: none;
+  }
+}
+@container guide (max-width:850px) {
+  .xh {
+    .gd-scene {
+      padding: 24px;
+      min-height: 180px;
+      border-radius: 18px;
+    }
+    .gd-scene h1 {
+      font-size: 28px;
+      margin: 10px 0 6px;
+    }
+    .gd-scene p {
+      font-size: 14px;
+    }
+    .gd-suggestions button {
+      gap: 10px;
+      padding: 12px;
+    }
+    .gd-prompt-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+    }
+  }
+}
+@container guide (max-width:680px) {
+  .xh {
+    .gd-head {
+      gap: 0;
+      padding-inline: 12px;
+    }
+    .gd-head .tk-head-link {
+      justify-content: center;
+      width: var(--tap-target);
+      height: var(--tap-target);
+    }
+    .gd-head .tk-head-link span {
+      display: none;
+    }
+    .gd-welcome {
+      gap: 10px;
+    }
+    .gd-welcome h2 {
+      font-size: 15px;
+      margin-top: 6px;
+    }
+    .gd-scene {
+      min-height: 148px;
+      padding: 18px;
+      background-position: 76% 62%;
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(90deg, transparent, rgba(6, 23, 25, 0.32) 56%, transparent 86%);
+      }
+      span {
+        font-size: 12px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      p {
+        font-size: 13px;
+        max-width: 70%;
+        line-height: 1.55;
+      }
+    }
+    .gd-suggestions,
+    .gd-personal-links {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 7px;
+    }
+    .gd-suggestions button,
+    .gd-personal-links button {
+      min-height: var(--tap-target);
+      border-radius: 13px;
+      padding: 8px 12px;
+      gap: 10px;
+    }
+    .gd-suggestions b {
+      display: none;
+    }
+    .gd-suggestions small {
+      margin: 0;
+      color: var(--ink);
+    }
+    .gd-prompt-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+    }
+    .gd-prompt-icon svg {
+      width: 18px;
+    }
+    .gd-signin {
+      gap: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      margin-top: 0;
+    }
+    .gd-signin .link {
+      font-size: 13px;
+    }
+    .gd-compose form {
+      padding: 12px;
+    }
+    .gd-privacy {
+      font-size: 12px;
+    }
+    .gd-send-row .gd-pref-button {
+      padding-inline: 10px;
+    }
+  }
+}
+@container guide (max-width:510px) {
+  .xh {
+    .gd-send-row .gd-length:not(.near) {
+      display: none;
+    }
+    .gd-send-row {
+      gap: 4px;
+    }
+    .gd-send-row .gd-pref-button svg {
+      display: none;
+    }
+    .gd-head .gd-mark {
+      display: none;
+    }
+    .gd-head .gd-name {
+      margin-left: 0;
+    }
+    .gd-head .gd-name b {
+      font-size: 14px;
+    }
+    .gd-signin > svg {
+      display: none;
+    }
+  }
+}
+@container guide (max-width:380px) {
+  .xh {
+    .gd-send-row .gd-pref-button {
+      padding-inline: 6px;
+      font-size: 12px;
+    }
+    .gd-scene {
+      padding: 14px;
+      min-height: 136px;
+    }
+    .gd-scene h1 {
+      font-size: 21px;
+    }
+    .gd-scene p {
+      max-width: 75%;
+    }
+    .gd-compose form {
+      padding: 10px;
+    }
+  }
+}
+@media (max-height: 800px) and (min-width: 881px) {
+  .xh .gd-full .gd-scene {
+    padding: 24px 32px;
+    min-height: 170px;
+  }
+  .xh .gd-full .gd-scene h1 {
+    margin-block: 10px 4px;
+    font-size: 30px;
+  }
+  .xh .gd-full .gd-suggestions button {
+    padding-block: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xh .gd-dots i {
+    animation: none;
+  }
+  .xh :is(.gd-suggestions, .gd-personal-links) button {
+    transition: none;
+  }
+}

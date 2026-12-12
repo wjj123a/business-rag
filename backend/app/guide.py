@@ -1,7 +1,8 @@
-"""Storefront guide with owner-scoped history and revocation-aware NDJSON streaming."""
+"""Storefront guide with owner-scoped history and revocation-aware SSE/NDJSON streaming."""
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 import threading
@@ -108,6 +109,8 @@ def turns(sid):
 def render(t, pool, extra=None):
     view = EMPTY if t.mode == "agent" and not t.evidence else evidence.restore(pool, t.evidence)
     visible = view is not None
+    if not visible and extra:
+        extra = {k: v for k, v in extra.items() if k not in ("orders", "action")}
     return dict(
         id=t.id,
         question=t.question,
@@ -143,7 +146,7 @@ def history(sid: str, who=Depends(owner)):
         get_session(conn, who, sid)
         pool = evidence.inventory(conn, who.shop)
         items = conn.scalars(turns(sid).limit(80)).all()
-        extra = agent_store.extras(conn, items)
+        extra = agent_store.extras(conn, items, who)
         return [render(t, pool, extra.get(t.id)) for t in reversed(items)]
 
 
@@ -168,7 +171,7 @@ def begin(who, data):
                     render(
                         prior,
                         evidence.inventory(conn, who.shop),
-                        agent_store.extras(conn, [prior]).get(prior.id),
+                        agent_store.extras(conn, [prior], who).get(prior.id),
                     ),
                 )
             if utcnow() - prior.created_at < timedelta(minutes=3):
@@ -259,7 +262,7 @@ def finish(who, tid, refs, text, mode, metrics, timeline, outcome=None):
             run = agent_store.record(conn, t, who, mode, 0, metrics["usage"], steps)
         tickets.automatic(conn, t, outcome)
         knowledge_loop.record_hits(conn, t, pool)
-        result = render(t, pool, agent_store.extras(conn, [t]).get(t.id))
+        result = render(t, pool, agent_store.extras(conn, [t], who).get(t.id))
         timeline.end(save)
         t.metrics = timeline.finish(metrics, run.status)
         run.total_ms = result["trace"]["total_ms"] = t.metrics["total_ms"]
@@ -273,37 +276,81 @@ def abandon(tid):
             conn.delete(t)
 
 
-def event(kind, **kw):
-    return json.dumps(dict(type=kind, **kw), ensure_ascii=False) + "\n"
+def wants_sse(accept):
+    for part in accept.lower().split(","):
+        media, *params = part.split(";")
+        if media.strip() != "text/event-stream":
+            continue
+        q = next((p.partition("=")[2] for p in params if p.strip().startswith("q=")), "1")
+        try:
+            return 0 < float(q) <= 1
+        except ValueError:
+            return False
+    return False
 
 
-async def generate(who, data, tid, sid, replay, started):
+async def generate(who, data, tid, sid, replay, started, sse=False):
+    def event(kind, **kw):
+        line = json.dumps(dict(type=kind, **kw), ensure_ascii=False)
+        return f"data: {line}\n\n" if sse else line + "\n"
+
+    # If the final frame is lost, the client can match just this turn in its own history.
+    start = event("start", session_id=sid, turn_id=tid) if sse else event("start", session_id=sid)
     if replay is not None:
-        yield event("start", session_id=sid)
+        yield start
         yield event("done", turn=replay)
         return
     complete = False
     timeline = eval_trace.Timeline(started)
     try:
-        yield event("start", session_id=sid)
+        yield start
         with timeline.span("读取店铺与会话上下文"):
             context = await run_in_threadpool(agent_context.load, who, sid, data.product_id)
         if agent_runtime.should_handle(data.question, context):
             yield event("progress", text="正在核对本店信息与操作权限")
             context.pop("pool")
             with timeline.span("Agent 执行") as branch:
-                outcome = await agent_runtime.run(
-                    who,
-                    data.question,
-                    context,
-                    tools=agent_store.extra_tools(data.question),
-                    observe=timeline.agent_observer(branch["id"]),
+                # The loop has bounded rounds and calls. Only closed-vocabulary status
+                # messages enter the queue, never planner output or tool arguments.
+                updates = asyncio.Queue()
+
+                def report(name, status, ms, round):
+                    if status == "pending":
+                        label = agent_store.LABELS.get(name, "工具")
+                        updates.put_nowait(event("progress", text="正在处理 · " + label))
+                    else:
+                        public = agent_store.customer_step(name, status, ms, round)
+                        updates.put_nowait(event("step", step=public))
+
+                task = asyncio.create_task(
+                    agent_runtime.run(
+                        who,
+                        data.question,
+                        context,
+                        tools=agent_store.extra_tools(data.question),
+                        observe=timeline.agent_observer(branch["id"]),
+                        report=report,
+                    )
                 )
+                task.add_done_callback(lambda _: updates.put_nowait(None))
+                try:
+                    while (update := await updates.get()) is not None:
+                        yield update
+                    outcome = await task
+                finally:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
                 branch["status"] = outcome.status
             with timeline.span("核对商品引用"):
+                before = len(outcome.trace)
                 refs = await run_in_threadpool(
                     agent_context.product_evidence, who, data.question, outcome
                 )
+            for item in outcome.trace[before:]:
+                public = agent_store.customer_step(
+                    item["name"], item["status"], item["ms"], item.get("round", 0)
+                )
+                yield event("step", step=public)
             metrics = {"usage": outcome.usage}
             if timeline.plans:
                 metrics["model"] = agent_provider.ChatProvider().label
@@ -313,6 +360,8 @@ async def generate(who, data, tid, sid, replay, started):
             complete = True
             yield event("done", turn=turn)
             return
+        if sse:
+            yield event("progress", text="正在查询本店公开资料")
         with timeline.span("公开资料检索") as retrieval:
             refs, view, metrics, questions = await run_in_threadpool(
                 agent_context.public_context, data, context
@@ -325,6 +374,12 @@ async def generate(who, data, tid, sid, replay, started):
                 f"向量{'已使用' if metrics.get('dense') else '未使用'} · "
                 f"重排{'已使用' if metrics.get('reranked') else '未使用'}"
             )
+        metrics.setdefault("retrieval_ms", retrieval["ms"])
+        if sse:
+            public = agent_store.customer_step(
+                "公开资料检索", retrieval["status"], metrics["retrieval_ms"], 0
+            )
+            yield event("step", step=public)
         metrics.update(prompt=model.PROMPT_VERSION, intent=refs["intent"], usage={})
         mode = "fallback" if view["sources"] else "unknown"
         text = evidence.direct(view)
@@ -340,6 +395,8 @@ async def generate(who, data, tid, sid, replay, started):
                 prompt_version=style["version"],
                 stable_prefix=style["stable_prefix"],
             )
+            if sse:
+                yield event("progress", text="正在撰写回答并核对引用")
             generation = timeline.begin("导购生成与逐句校验")
             generation["detail"] = "稳定前缀" if style["stable_prefix"] else "问题前置"
             chunks = []
@@ -404,11 +461,21 @@ async def generate(who, data, tid, sid, replay, started):
 class GuideResponse(StreamingResponse):
     # A disconnect can occur before the generator is entered or while ASGI sends a chunk.
     # Release capacity at the response boundary even when the iterator never starts.
+    def __init__(self, content, *, pending_id, **kwargs):
+        super().__init__(content, **kwargs)
+        self.pending_id = pending_id
+
     async def __call__(self, scope, receive, send):
         try:
             await super().__call__(scope, receive, send)
         finally:
             slots.release()
+            if (
+                self.pending_id
+                and inspect.getasyncgenstate(self.body_iterator) == inspect.AGEN_CREATED
+            ):
+                # aclose() alone never enters the finally block of an unstarted generator.
+                await asyncio.shield(asyncio.to_thread(abandon, self.pending_id))
             await self.body_iterator.aclose()
 
 
@@ -431,8 +498,10 @@ def ask(data: Ask, request: Request, who=Depends(owner)):
         if isinstance(exc, IntegrityError):
             raise HTTPException(409, "消息正在处理，请稍后查看会话") from None
         raise
+    sse = wants_sse(request.headers.get("accept", ""))
     return GuideResponse(
-        generate(who, data, tid, sid, replay, started),
-        media_type="application/x-ndjson",
-        headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"},
+        generate(who, data, tid, sid, replay, started, sse),
+        pending_id=None if replay is not None else tid,
+        media_type="text/event-stream" if sse else "application/x-ndjson",
+        headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no", "Vary": "Accept"},
     )

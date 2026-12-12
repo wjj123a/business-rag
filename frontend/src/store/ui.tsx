@@ -39,6 +39,22 @@ const icons = {
     </>
   ),
   expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
+  collapse: <path d="M20 4l-6 6m0-6v6h6M4 20l6-6m-6 0h6v6" />,
+  dock: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M14 4v16" />
+    </>
+  ),
+  window: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <rect x="11" y="11" width="7" height="6" rx="1" />
+    </>
+  ),
+  chat: (
+    <path d="M20 14a4 4 0 0 1-4 4H9l-5 3v-5a5 5 0 0 1-1-3V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5zM8 9h8M8 13h5" />
+  ),
   send: <path d="M12 20V4M5 11l7-7 7 7" />,
   book: <path d="M12 5Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 0v14" />,
   search: (

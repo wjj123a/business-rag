@@ -47,9 +47,11 @@ export function GuideFeedback({
   return (
     <>
       {turn.mode !== 'withdrawn' && !unsharedHandoff && (
-        <div className="tk-feedback">
+        <div className="tk-feedback" aria-busy={busy}>
           <div className="tk-row">
-            <small>{rating ? '已收到反馈' : '这条回答有帮助吗？'}</small>
+            <small role="status">
+              {busy ? '正在提交反馈…' : rating ? '已收到反馈' : '这条回答有帮助吗？'}
+            </small>
             <button
               aria-pressed={rating === 'up'}
               disabled={pending || (rating === 'up' && !editing)}
@@ -103,7 +105,10 @@ export function GuideFeedback({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-              <small>提交后，本条问题和反馈会交给本店商家跟进。请勿填写隐私信息。</small>
+              <div className="gc-feedback-hint">
+                <small>提交后，本条问题和反馈会交给本店商家跟进。请勿填写隐私信息。</small>
+                <small>{reason.length} / 200</small>
+              </div>
               <div className="tk-row tk-controls">
                 <button type="submit" className="btn dark" disabled={pending}>
                   {busy ? '提交中…' : '提交反馈'}

@@ -134,12 +134,13 @@ def request_for_model(q, context, aliases):
 
 
 class Loop:
-    def __init__(self, who, q, context, tools, provider, observe=None):
+    def __init__(self, who, q, context, tools, provider, observe=None, report=None):
         self.who, self.q, self.context = who, q, context
         self.tools, self.provider = tools, provider
         self.deadline = monotonic() + TOTAL_SECONDS
         self.trace = []
         self.observe = observe
+        self.report = report
         self.decision_usage = {}
         self.usage = {}
         self.round = 0
@@ -154,10 +155,13 @@ class Loop:
         # Keep merchant timing separate from the original public, bounded step summary.
         if self.observe is not None:
             self.observe(name, status, start, round, self.decision_usage)
+        elapsed = round_ms(start)
+        if self.report is not None:
+            self.report(name, status, elapsed, round)
         return {
             "name": name,
             "status": status,
-            "ms": round_ms(start),
+            "ms": elapsed,
             "detail": detail,
             "round": round,
         }
@@ -294,6 +298,8 @@ class Loop:
             return observed("repeat")
         self.seen.add(key)
         try:
+            if self.report is not None:
+                self.report(name, "pending", 0, self.round)
             async with asyncio.timeout(self.timeout(TOOL_SECONDS)):
                 result = await asyncio.to_thread(_read, tool, self.who, args)
             if result.preview is not None:
@@ -477,6 +483,7 @@ async def run(
     tools: dict[str, Tool] | None = None,
     provider: LLMProvider | None = None,
     observe=None,
+    report=None,
 ) -> Outcome:
     from .agent_tools import TOOLS
 
@@ -488,4 +495,5 @@ async def run(
         registry,
         provider or ChatProvider(),
         observe,
+        report,
     ).run()
